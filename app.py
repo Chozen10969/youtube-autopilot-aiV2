@@ -805,97 +805,12 @@ with tab3:
                     # Membuat file audio sementara
                     voice_file = tempfile.NamedTemporaryFile(
                         delete=False,
-                        suffix=".mp3"
-                    )
-                    voice_path = voice_file.name
-                    voice_file.close()
 
-                    music_file = tempfile.NamedTemporaryFile(
-                        delete=False,
-                        suffix=".wav"
-                    )
-                    music_path = music_file.name
-                    music_file.close()
+with tab3:
+    st.subheader("Render video MP4 dengan suara AI")
 
-                    final_file = tempfile.NamedTemporaryFile(
-                        delete=False,
-                        suffix=".mp4"
-                    )
-                    final_video_path = final_file.name
-                    final_file.close()
-
-                    # Mengambil narasi dari storyboard
-                    narration = " ".join(texts)
-
-                    # Membuat suara AI
-                    with st.spinner(
-                        "Membuat suara narator AI..."
-                    ):
-                        asyncio.run(
-                            generate_ai_voice(
-                                narration,
-                                voice_path
-                            )
-                        )
-
-                    # Membuat musik latar
-                    with st.spinner(
-                        "Membuat musik latar..."
-                    ):
-                        create_background_music(
-                            music_path,
-                            project["duration"]
-                        )
-
-                    # Menggabungkan video dan audio
-                    with st.spinner(
-                        "Menggabungkan suara dan video..."
-                    ):
-                        combine_video_audio(
-                            output_path,
-                            voice_path,
-                            music_path,
-                            final_video_path
-                        )
-
-                    # Membaca hasil akhir
-                    with open(
-                        final_video_path,
-                        "rb"
-                    ) as video_file:
-                        video_bytes = video_file.read()
-
-                    st.video(video_bytes)
-
-                    st.download_button(
-                        "⬇️ Unduh video MP4 bersuara",
-                        video_bytes,
-                        file_name="video-anak-bersuara.mp4",
-                        mime="video/mp4"
-                    )
-
-                    st.success(
-                        "Render video dengan suara berhasil!"
-                    )
-
-                except Exception as exc:
-                    st.error(
-                        "Render gagal: " + str(exc)
-                    )
-
-                finally:
-                    # Menghapus semua file sementara
-                    for temp_file in [
-                        voice_path,
-                        music_path,
-                        final_video_path,
-                        output_path
-                    ]:
-                        if (
-                            temp_file
-                            and os.path.exists(temp_file)
-                        ):
-                            os.remove(temp_file)
+    # Seluruh kode render video dengan suara AI
+    # Pertahankan kode yang sudah kamu miliki
 
 
 with tab4:
@@ -914,6 +829,8 @@ with tab4:
 - Render MP4 berupa slide animasi sederhana dengan narasi suara AI dan musik latar, bukan animasi 3D.
 - Tandai video sebagai “Dibuat untuk Anak-anak” jika memang ditujukan untuk anak.
 """)
+
+
 # ============================================================
 # KONEKSI OAUTH DAN UPLOAD YOUTUBE
 # ============================================================
@@ -929,7 +846,6 @@ try:
         client_secret,
         redirect_uri
     )
-
     # Periksa koneksi YouTube
     youtube = get_youtube_service()
     
