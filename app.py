@@ -75,10 +75,8 @@ def get_youtube_config():
         }
     }
 
+
     return client_config, str(cfg["client_secret"]), redirect_uri
-
-
-
 
 
 def process_oauth_callback(client_config, client_secret, redirect_uri):
@@ -96,11 +94,9 @@ def process_oauth_callback(client_config, client_secret, redirect_uri):
     if not code:
         return
 
-    # Ambil State dan PKCE Verifier dari sesi login sebelumnya.
     oauth_state = st.session_state.get("oauth_state")
     code_verifier = st.session_state.get("yt_code_verifier")
 
-    # Validasi State.
     if (
         not oauth_state
         or not returned_state
@@ -143,6 +139,7 @@ def process_oauth_callback(client_config, client_secret, redirect_uri):
         st.session_state.pop("yt_code_verifier", None)
 
         st.query_params.clear()
+
         st.success("Login Google berhasil.")
         st.rerun()
 
@@ -628,11 +625,6 @@ st.header("📺 Upload dan Jadwalkan YouTube")
 try:
     client_config, client_secret, redirect_uri = get_youtube_config()
 
-    st.write("PEMERIKSAAN LOGIN GOOGLE")
-    st.write("Kode diterima:", bool(st.query_params.get("code")))
-    st.write("State diterima:", bool(st.query_params.get("state")))
-    st.write("Error Google:", st.query_params.get("error", "Tidak ada"))
-
     # Proses callback Google
     process_oauth_callback(
         client_config,
@@ -640,6 +632,7 @@ try:
         redirect_uri
     )
 
+    # Periksa koneksi YouTube
     youtube = get_youtube_service()
 
     if youtube is None:
@@ -680,6 +673,7 @@ try:
             st.session_state["yt_connected"] = False
             st.rerun()
 
+        # Formulir upload
         video_file = st.file_uploader(
             "Pilih video MP4 untuk diupload",
             type=["mp4"],
@@ -745,6 +739,7 @@ try:
                     .replace("+00:00", "Z")
                 )
 
+        # Tombol upload
         upload_clicked = st.button(
             "🚀 Upload ke YouTube",
             type="primary",
@@ -753,13 +748,17 @@ try:
 
         if upload_clicked:
             if video_file is None or not video_title.strip():
-                st.warning("Pilih video MP4 dan isi judul terlebih dahulu.")
+                st.warning(
+                    "Pilih video MP4 dan isi judul terlebih dahulu."
+                )
 
             elif (
                 publish_mode == "Jadwalkan publikasi"
                 and publish_at is None
             ):
-                st.error("Jadwal belum valid. Pilih waktu di masa depan.")
+                st.error(
+                    "Jadwal belum valid. Pilih waktu di masa depan."
+                )
 
             else:
                 temp_path = None
@@ -825,7 +824,7 @@ try:
                         "Cloud yang sama dengan OAuth Client."
                     )
 
-                finally:
+                                                finally:
                     if temp_path and os.path.exists(temp_path):
                         os.remove(temp_path)
 
