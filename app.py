@@ -4,8 +4,9 @@ import math
 import hmac
 import hashlib
 import secrets
+from datetime import date, datetime, timezone, timedelta
 import tempfile
-from datetime import date, datetime, timezone
+
 from zoneinfo import ZoneInfo
 
 import streamlit as st
@@ -44,8 +45,6 @@ def save_oauth_transaction(state, verifier):
 
     db = get_oauth_database()
 
-    from datetime import timedelta
-
     expired_before = (
         datetime.now(timezone.utc) - timedelta(minutes=10)
     ).isoformat()
@@ -58,7 +57,6 @@ def save_oauth_transaction(state, verifier):
         "state": state,
         "code_verifier": verifier
     }).execute()
-
 
 def take_oauth_transaction(state):
     if not state:
@@ -79,7 +77,6 @@ def take_oauth_transaction(state):
         .execute()
     )
 
-    # Hapus transaksi agar tidak digunakan ulang.
     db.table("youtube_oauth_states").delete().eq(
         "state", state
     ).execute()
@@ -143,6 +140,31 @@ def get_youtube_config():
 
     return client_config, str(cfg["client_secret"]), redirect_uri
 
+
+
+    if oauth_error:
+        st.error(
+            "Google membatalkan proses izin: " + str(oauth_error)
+        )
+        st.query_params.clear()
+        return
+
+    if not code:
+        return
+
+    if not returned_state:
+        st.error(
+            "OAuth State tidak diterima dari Google. Silakan login ulang."
+        )
+        st.query_params.clear()
+        return
+
+    try:
+        # Ambil PKCE verifier dari Supabase.
+        code_verifier = take_oauth_transaction(
+            str(returned_state)
+        )
+
 def process_oauth_callback(client_config, client_secret, redirect_uri):
     code = st.query_params.get("code")
     returned_state = st.query_params.get("state")
@@ -166,7 +188,6 @@ def process_oauth_callback(client_config, client_secret, redirect_uri):
         return
 
     try:
-        # Ambil PKCE verifier dari Supabase.
         code_verifier = take_oauth_transaction(
             str(returned_state)
         )
@@ -213,8 +234,6 @@ def process_oauth_callback(client_config, client_secret, redirect_uri):
         st.error(
             "Gagal menyelesaikan login Google: " + str(exc)
         )
-
-
 
 
 def get_youtube_service():
