@@ -261,6 +261,94 @@ def get_youtube_service():
         st.error("Sesi YouTube tidak dapat digunakan: " + str(exc))
         return None
 
+# ============================================================
+# MESIN SUARA AI DAN MUSIK LATAR
+# ============================================================
+
+async def generate_ai_voice(text, output_path):
+    communicate = edge_tts.Communicate(
+        text=text,
+        voice="id-ID-GadisNeural",
+        rate="+12%",
+        pitch="+18%"
+    )
+
+    await communicate.save(output_path)
+
+
+def create_background_music(output_path, duration):
+    sample_rate = 44100
+    total_samples = int(sample_rate * duration)
+
+    melody = [
+        523.25, 587.33, 659.25, 783.99,
+        659.25, 587.33, 523.25, 659.25
+    ]
+
+    with wave.open(output_path, "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(sample_rate)
+
+        for start in range(0, total_samples, 2048):
+            count = min(2048, total_samples - start)
+            samples = np.zeros(count, dtype=np.float32)
+
+            for i in range(count):
+                position = start + i
+                current_time = position / sample_rate
+
+                note_index = int(current_time * 2) % len(melody)
+                frequency = melody[note_index]
+
+                envelope = min(
+                    1.0,
+                    current_time * 2,
+                    (duration - current_time) * 2
+                )
+
+                samples[i] = (
+                    0.12
+                    * envelope
+                    * np.sin(2 * np.pi * frequency * current_time)
+                )
+
+            pcm = np.int16(
+                np.clip(samples, -1, 1) * 32767
+            )
+
+            audio.writeframes(pcm.tobytes())
+
+
+def combine_video_audio(video_path, voice_path, music_path, output_path):
+    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+
+    command = [
+        ffmpeg,
+        "-y",
+        "-i", video_path,
+        "-i", voice_path,
+        "-i", music_path,
+        "-filter_complex",
+        "[1:a]volume=1.0[voice];"
+        "[2:a]volume=0.12[music];"
+        "[voice][music]amix=inputs=2:duration=first:dropout_transition=2[audio]",
+        "-map", "0:v:0",
+        "-map", "[audio]",
+        "-c:v", "copy",
+        "-c:a", "aac",
+        "-b:a", "192k",
+        "-shortest",
+        "-movflags", "+faststart",
+        output_path
+    ]
+
+    subprocess.run(
+        command,
+        check=True,
+        capture_output=True,
+        text=True
+    )
 
 # ============================================================
 # DATA PROYEK DAN GENERATOR
