@@ -949,7 +949,7 @@ with tab3:
                         writer.close()
 
                     # ========================================
-                    # MEMBUAT SUARA AI PEREMPUAN
+                    # MEMBUAT SUARA AI PEREMPUAN INDONESIA
                     # ========================================
 
                     voice_file = tempfile.NamedTemporaryFile(
@@ -960,7 +960,9 @@ with tab3:
                     voice_path = voice_file.name
                     voice_file.close()
 
-                    with st.spinner("Membuat suara AI perempuan..."):
+                    with st.spinner(
+                        "Membuat suara AI perempuan Indonesia..."
+                    ):
                         asyncio.run(
                             generate_ai_voice(
                                 project["script"],
@@ -973,21 +975,38 @@ with tab3:
                     # ========================================
 
                     music_file = tempfile.NamedTemporaryFile(
-                        suffix=".wav",
+                        suffix=".mp3",
                         delete=False
                     )
 
                     music_path = music_file.name
                     music_file.close()
 
-                    with st.spinner("Membuat musik latar..."):
-                        create_background_music(
-                            music_path,
-                            project["duration"]
-                        )
+                    # Membuat musik instrumental sederhana
+                    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+
+                    subprocess.run(
+                        [
+                            ffmpeg,
+                            "-y",
+                            "-f", "lavfi",
+                            "-i",
+                            "sine=frequency=220:duration="
+                            + str(project["duration"]),
+                            "-af",
+                            "volume=0.06,"
+                            "afade=t=out:st="
+                            + str(max(0, project["duration"] - 2))
+                            + ":d=2",
+                            "-q:a", "5",
+                            music_path
+                        ],
+                        check=True,
+                        capture_output=True
+                    )
 
                     # ========================================
-                    # MEMBUAT VIDEO AKHIR
+                    # MENGGABUNGKAN VIDEO, NARASI DAN MUSIK
                     # ========================================
 
                     final_file = tempfile.NamedTemporaryFile(
@@ -1001,49 +1020,86 @@ with tab3:
                     with st.spinner(
                         "Menggabungkan video, suara AI, dan musik..."
                     ):
-                        combine_video_audio(
-                            output_path,
-                            voice_path,
-                            music_path,
-                            final_video_path
+
+                        subprocess.run(
+                            [
+                                ffmpeg,
+                                "-y",
+                                "-i", output_path,
+                                "-i", voice_path,
+                                "-i", music_path,
+
+                                "-filter_complex",
+                                "[1:a]volume=1.0[voice];"
+                                "[2:a]volume=0.20[music];"
+                                "[voice][music]"
+                                "amix=inputs=2:"
+                                "duration=first:"
+                                "dropout_transition=2[audio]",
+
+                                "-map", "0:v:0",
+                                "-map", "[audio]",
+
+                                "-c:v", "libx264",
+                                "-preset", "ultrafast",
+                                "-pix_fmt", "yuv420p",
+
+                                "-c:a", "aac",
+                                "-b:a", "192k",
+
+                                "-shortest",
+                                "-movflags", "+faststart",
+
+                                final_video_path
+                            ],
+                            check=True,
+                            capture_output=True
                         )
 
                     # ========================================
                     # MENAMPILKAN HASIL VIDEO
                     # ========================================
 
-                    st.success("Video MP4 berhasil dibuat!")
+                    st.success(
+                        "Video MP4 berhasil dibuat!"
+                    )
 
                     st.video(final_video_path)
 
-                    with open(final_video_path, "rb") as video:
-                        video_bytes = video.read()
+                    with open(
+                        final_video_path,
+                        "rb"
+                    ) as video_file:
 
-                    st.download_button(
-                        label="⬇️ Download Video MP4",
-                        data=video_bytes,
-                        file_name="video-edukasi-anak.mp4",
-                        mime="video/mp4",
-                        use_container_width=True
-                    )
+                        st.download_button(
+                            label="⬇️ Download Video MP4",
+                            data=video_file.read(),
+                            file_name="video_pembelajaran.mp4",
+                            mime="video/mp4",
+                            type="primary"
+                        )
 
-                except Exception as exc:
+                                except Exception as e:
+
                     st.error(
-                        "Gagal membuat video: " + str(exc)
+                        f"Gagal membuat video: {str(e)}"
                     )
 
                 finally:
+
                     # Membersihkan file sementara
-                    for temp_path in [
+                    for path in [
                         output_path,
                         voice_path,
-                        music_path,
-                        final_video_path
+                        music_path
                     ]:
-                        if temp_path and os.path.exists(temp_path):
+
+                        if path and os.path.exists(path):
+
                             try:
-                                os.remove(temp_path)
-                            except OSError:
+                                os.remove(path)
+
+                            except Exception:
                                 pass
 
 
@@ -1059,6 +1115,7 @@ with tab4:
     4. Hubungkan akun Google pada bagian Upload YouTube.
     5. Upload video atau jadwalkan publikasi.
     """)
+
 
 
 # ============================================================
