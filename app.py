@@ -126,13 +126,29 @@ def process_oauth_callback(client_config, client_secret, redirect_uri):
         )
         st.query_params.clear()
         return
-
     try:
-        flow = Flow.from_client_config(0client_config,
-                                       scopes=SCOPES,
-                                       state=oauth_state,
-                                       redirect_uri=redirect_uri,
-                                       autogenerate_code_verifier=False
+        flow = Flow.from_client_config(
+            client_config,
+            scopes=SCOPES,
+            state=oauth_state,
+            redirect_uri=redirect_uri,
+            autogenerate_code_verifier=False
+        )
+
+        # Proses callback Google
+        flow.fetch_token(code=str(code))
+
+        st.session_state["yt_credentials"] = flow.credentials.to_json()
+        st.session_state["yt_connected"] = True
+
+        st.query_params.clear()
+        st.success("Login Google berhasil. Kredensial aktif pada sesi ini.")
+        st.rerun()
+
+    except Exception as exc:
+        st.error("Gagal menyelesaikan login Google: " + str(exc))
+
+
         # Kirim URL callback lengkap agar library dapat membaca code/state.
         flow.fetch_token(code=str(code))
 
