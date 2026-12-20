@@ -817,14 +817,14 @@ try:
                             scheduled_local.strftime("%d-%m-%Y %H:%M")
                         )
 
-                except Exception as exc:
+                                except Exception as exc:
                     st.error("Upload gagal: " + str(exc))
                     st.caption(
                         "Pastikan YouTube Data API v3 aktif di project Google "
                         "Cloud yang sama dengan OAuth Client."
                     )
 
-                                                finally:
+                finally:
                     if temp_path and os.path.exists(temp_path):
                         os.remove(temp_path)
 
