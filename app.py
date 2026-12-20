@@ -128,12 +128,11 @@ def process_oauth_callback(client_config, client_secret, redirect_uri):
         return
 
     try:
-        flow = Flow.from_client_config(
-            client_config,
-            scopes=SCOPES,
-            state=str(returned_state),
-            redirect_uri=redirect_uri
-        )
+        flow = Flow.from_client_config(0client_config,
+                                       scopes=SCOPES,
+                                       state=oauth_state,
+                                       redirect_uri=redirect_uri,
+                                       autogenerate_code_verifier=False
         # Kirim URL callback lengkap agar library dapat membaca code/state.
         flow.fetch_token(code=str(code))
 
