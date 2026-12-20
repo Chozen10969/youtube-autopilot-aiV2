@@ -289,6 +289,92 @@ try:
             "Privasi video",
             ["private", "unlisted", "public"]
         )
+    from datetime import timezone
+    from zoneinfo import ZoneInfo
+
+    st.subheader("🗓️ Jadwal Publikasi YouTube")
+
+    publish_date = st.date_input(
+        "Tanggal tayang",
+        value=date.today(),
+        min_value=date.today()
+    )
+
+    publish_time = st.time_input(
+        "Jam tayang WIB",
+        value=datetime.strptime("09:00", "%H:%M").time()
+    )
+
+    st.info("Video akan diunggah sebagai Private dan dipublikasikan otomatis sesuai jadwal WIB.")
+
+    if st.button("🚀 Upload dan Jadwalkan YouTube"):
+        if video_file and video_title:
+            jakarta = ZoneInfo("Asia/Jakarta")
+
+            scheduled_local = datetime.combine(
+                publish_date,
+                publish_time
+            ).replace(tzinfo=jakarta)
+
+            now_local = datetime.now(jakarta)
+
+            if scheduled_local <= now_local:
+                st.error("Pilih jadwal yang masih akan datang.")
+            else:
+                publish_at = (
+                    scheduled_local
+                    .astimezone(timezone.utc)
+                    .isoformat(timespec="seconds")
+                    .replace("+00:00", "Z")
+                )
+
+                temp = tempfile.NamedTemporaryFile(
+                    delete=False, suffix=".mp4"
+                )
+                temp.write(video_file.getvalue())
+                temp.close()
+
+                try:
+                    request = youtube.videos().insert(
+                        part="snippet,status",
+                        body={
+                            "snippet": {
+                                "title": video_title,
+                                "description": video_description,
+                                "categoryId": "22"
+                            },
+                            "status": {
+                                "privacyStatus": "private",
+                                "publishAt": publish_at
+                            }
+                        },
+                        media_body=MediaFileUpload(
+                            temp.name,
+                            mimetype="video/mp4",
+                            resumable=True
+                        )
+                    )
+
+                    result = request.execute()
+
+                    st.success("Video berhasil diunggah dan dijadwalkan!")
+                    st.write(
+                        "https://www.youtube.com/watch?v="
+                        + result["id"]
+                    )
+                    st.write(
+                        "Jadwal tayang WIB:",
+                        scheduled_local.strftime("%d-%m-%Y %H:%M")
+                    )
+
+                except Exception as e:
+                    st.error(f"Upload gagal: {e}")
+
+                finally:
+                    os.remove(temp.name)
+        else:
+            st.warning("Pilih video dan isi judul terlebih dahulu.")
+
 
         if st.button("🚀 Upload ke YouTube"):
             if video_file and video_title:
