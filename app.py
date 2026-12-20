@@ -257,8 +257,7 @@ async def generate_ai_voice(text, output_path):
     communicate = edge_tts.Communicate(
         text=text,
         voice="id-ID-GadisNeural",
-        rate="+12%",
-        pitch="+18%"
+        rate="+12%"
     )
 
     await communicate.save(output_path)
@@ -318,7 +317,7 @@ def combine_video_audio(video_path, voice_path, music_path, output_path):
         "-i", voice_path,
         "-i", music_path,
         "-filter_complex",
-        "[1:a]volume=1.0[voice];"
+        "[1:a]rubberband=pitch=1.18,volume=1.0[voice];"
         "[2:a]volume=0.12[music];"
         "[voice][music]amix=inputs=2:duration=first:dropout_transition=2[audio]",
         "-map", "0:v:0",
@@ -885,7 +884,7 @@ with tab3:
                                 "-i", music_path,
 
                                 "-filter_complex",
-                                "[1:a]volume=1.0[voice];"
+                                "[1:a]rubberband=pitch=1.18,volume=1.0[voice];"
                                 "[2:a]volume=0.20[music];"
                                 "[voice][music]"
                                 "amix=inputs=2:"
