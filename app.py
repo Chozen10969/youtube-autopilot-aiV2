@@ -116,8 +116,7 @@ def process_oauth_callback(client_config, client_secret, redirect_uri):
 
     if oauth_error:
         st.error(
-            "Google membatalkan proses izin: "
-            + str(oauth_error)
+            "Google membatalkan proses izin: " + str(oauth_error)
         )
         st.query_params.clear()
         return
@@ -125,15 +124,32 @@ def process_oauth_callback(client_config, client_secret, redirect_uri):
     if not code:
         return
 
-    if not returned_state or not verify_oauth_state(
-        str(returned_state), client_secret
+    # Ambil State dan PKCE Verifier dari sesi login sebelumnya.
+    oauth_state = st.session_state.get("oauth_state")
+    code_verifier = st.session_state.get("yt_code_verifier")
+
+    # Validasi State.
+    if (
+        not oauth_state
+        or not returned_state
+        or not hmac.compare_digest(
+            str(returned_state),
+            str(oauth_state)
+        )
     ):
         st.error(
-            "Validasi keamanan login gagal. Mulai login baru dari tombol "
-            "Hubungkan Google."
+            "OAuth State tidak cocok. Silakan mulai login Google kembali."
         )
         st.query_params.clear()
         return
+
+    if not code_verifier:
+        st.error(
+            "PKCE Code Verifier tidak ditemukan. Silakan login ulang."
+        )
+        st.query_params.clear()
+        return
+
     try:
         flow = Flow.from_client_config(
             client_config,
@@ -143,34 +159,26 @@ def process_oauth_callback(client_config, client_secret, redirect_uri):
             autogenerate_code_verifier=False
         )
 
-        # Proses callback Google
+        flow.code_verifier = code_verifier
         flow.fetch_token(code=str(code))
 
-        st.session_state["yt_credentials"] = flow.credentials.to_json()
-        st.session_state["yt_connected"] = True
-
-        st.query_params.clear()
-        st.success("Login Google berhasil. Kredensial aktif pada sesi ini.")
-        st.rerun()
-
-    except Exception as exc:
-        st.error("Gagal menyelesaikan login Google: " + str(exc))
-
-
-        # Kirim URL callback lengkap agar library dapat membaca code/state.
-        flow.fetch_token(code=str(code))
-
-        st.session_state["yt_credentials"] = flow.credentials.to_json()
-        st.session_state["yt_connected"] = True
-        st.query_params.clear()
-        st.success("Login Google berhasil. Kredensial aktif pada sesi ini.")
-        st.rerun()
-    except Exception as exc:
-        st.error("Gagal menyelesaikan login Google: " + str(exc))
-        st.caption(
-            "Periksa Client ID, Client Secret, jenis OAuth Web application, "
-            "Redirect URI, dan status Test users."
+        st.session_state["yt_credentials"] = (
+            flow.credentials.to_json()
         )
+        st.session_state["yt_connected"] = True
+
+        st.session_state.pop("oauth_state", None)
+        st.session_state.pop("yt_code_verifier", None)
+
+        st.query_params.clear()
+        st.success("Login Google berhasil.")
+        st.rerun()
+
+    except Exception as exc:
+        st.error(
+            "Gagal menyelesaikan login Google: " + str(exc)
+        )
+
 
 
 def get_youtube_service():
@@ -661,31 +669,36 @@ try:
 
     youtube = get_youtube_service()
 
-    if youtube is None:
-        st.info("Akun YouTube belum terhubung pada sesi browser ini.")
-        if st.button(
-            "🔐 Hubungkan Google",
-            type="primary",
+if youtube is None:
+    st.info("Akun YouTube belum terhubung pada sesi browser ini.")
+
+    if st.button(
+        "🔐 Hubungkan Google",
+        type="primary",
+        use_container_width=True
+    ):
+        flow = Flow.from_client_config(
+            client_config,
+            scopes=SCOPES,
+            redirect_uri=redirect_uri,
+            autogenerate_code_verifier=True
+        )
+
+        authorization_url, oauth_state = flow.authorization_url(
+            access_type="offline",
+            prompt="consent",
+            include_granted_scopes="true"
+        )
+
+        st.session_state["oauth_state"] = oauth_state
+        st.session_state["yt_code_verifier"] = flow.code_verifier
+
+        st.link_button(
+            "Lanjutkan ke halaman izin Google",
+            authorization_url,
             use_container_width=True
-        ):
-            oauth_state = make_oauth_state(client_secret)
-            flow = Flow.from_client_config(
-                client_config,
-                scopes=SCOPES,
-                state=oauth_state,
-                redirect_uri=redirect_uri
-            )
-            authorization_url, _ = flow.authorization_url(
-                access_type="offline",
-                prompt="consent",
-                include_granted_scopes="true"
-            )
-            # Buka URL otorisasi melalui link yang bisa ditekan.
-            st.link_button(
-                "Lanjutkan ke halaman izin Google",
-                authorization_url,
-                use_container_width=True
-            )
+        )
+
     else:
         st.success("YouTube sudah terhubung pada sesi ini.")
         if st.button("Putuskan koneksi pada sesi ini"):
