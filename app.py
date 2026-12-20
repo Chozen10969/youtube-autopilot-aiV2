@@ -802,9 +802,14 @@ with tab3:
                     finally:
                         writer.close()
 
-                    # Membuat file audio sementara
+                                        # Membuat file audio sementara
                     voice_file = tempfile.NamedTemporaryFile(
-                        delete=False,
+                        suffix=".mp3",
+                        delete=False
+                    )
+
+                    voice_path = voice_file.name
+                    voice_file.close()
 
 with tab3:
     st.subheader("Render video MP4 dengan suara AI")
