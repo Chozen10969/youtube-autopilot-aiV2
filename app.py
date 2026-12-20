@@ -6,6 +6,11 @@ import hashlib
 import secrets
 from datetime import date, datetime, timezone, timedelta
 import tempfile
+import asyncio
+import subprocess
+import wave
+import imageio_ffmpeg
+import edge_tts
 
 from zoneinfo import ZoneInfo
 
