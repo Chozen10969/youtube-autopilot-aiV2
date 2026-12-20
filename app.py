@@ -749,68 +749,6 @@ with tab3:
                                 align="center"
                             )
 
-                            draw.text(
-                                (90, 75),
-                                project["title"][:55],
-                                font=small_font,
-                                fill=(255, 255, 255)
-                            )
-
-                            draw.text(
-                                (90, 630),
-                                channel + " • Belajar sambil bermain",
-                                font=small_font,
-                                fill=(255, 255, 255)
-                            )
-
-                            writer.append_data(np.asarray(image))
-
-                    finally:
-                        writer.close()
-
-                    # Membuat file sementara untuk audio
-                    voice_file = tempfile.NamedTemporaryFile(
-                        delete=False, suffix=".mp3"
-                    )
-                    voice_path = voice_file.name
-                    voice_file.close()
-
-                    music_file = tempfile.NamedTemporaryFile(
-                        delete=False, suffix=".wav"
-                    )
-                    music_path = music_file.name
-                    music_file.close()
-
-                    final_file = tempfile.NamedTemporaryFile(
-                        delete=False, suffix=".mp4"
-                    )
-                    final_video_path = final_file.name
-                    final_file.close()
-
-                    # Gunakan narasi dari storyboard
-                    narration = " ".join(texts)
-
-                    with st.spinner("Membuat suara narator AI..."):
-                        asyncio.run(
-                            generate_ai_voice(narration, voice_path)
-                        )
-
-                    with st.spinner("Membuat musik latar..."):
-                        create_background_music(
-                            music_path,
-                            project["duration"]
-                        )
-
-                    with st.spinner("Menggabungkan suara dan video..."):
-                        combine_video_audio(
-                            output_path,
-                            voice_path,
-                            music_path,
-                            final_video_path
-                        )
-
-                    with open(final_video_path, "rb") as video_file:
-
 with tab3:
     st.subheader("Render video MP4 dengan suara AI")
 
@@ -1115,11 +1053,9 @@ with tab4:
 **Catatan**
 - Proyek masih tersimpan di sesi browser. Unduh cadangan JSON secara berkala.
 - Generator naskah memakai template lokal.
-- Render MP4 berupa slide sederhana, bukan animasi 3D atau audio.
+- Render MP4 berupa slide animasi sederhana dengan narasi suara AI dan musik latar, bukan animasi 3D.
 - Tandai video sebagai “Dibuat untuk Anak-anak” jika memang ditujukan untuk anak.
 """)
-
-
 # ============================================================
 # KONEKSI OAUTH DAN UPLOAD YOUTUBE
 # ============================================================
