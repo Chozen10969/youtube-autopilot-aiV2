@@ -749,8 +749,10 @@ with tab3:
                                 font=small_font,
                                 fill=(255, 255, 255)
                             )
+
                             writer.append_data(np.asarray(image))
-                                    finally:
+
+                finally:
                     writer.close()
 
                 # Buat file sementara untuk audio
