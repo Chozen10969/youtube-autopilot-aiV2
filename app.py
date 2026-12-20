@@ -624,10 +624,11 @@ st.header("📺 Upload dan Jadwalkan YouTube")
 
 try:
     client_config, client_secret, redirect_uri = get_youtube_config()
-st.write("PEMERIKSAAN LOGIN GOOGLE")
-st.write("Kode diterima:", bool(st.query_params.get("code")))
-st.write("State diterima:", bool(st.query_params.get("state")))
-st.write("Error Google:", st.query_params.get("error", "Tidak ada"))
+    st.write("PEMERIKSAAN LOGIN GOOGLE")
+    st.write("Kode diterima:", bool(st.query_params.get("code")))
+    st.write("State diterima:", bool(st.query_params.get("state")))
+    st.write("Error Google:", st.query_params.get("error", "Tidak ada"))
+   
     # Callback diproses sebelum tombol login dan sebelum UI upload.
     process_oauth_callback(
         client_config,
