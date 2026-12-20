@@ -18,11 +18,76 @@ from google.oauth2.credentials import Credentials
 from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
+from supabase import create_client
 
 
 # ============================================================
 # KONFIGURASI DASAR
 # ============================================================
+# ============================================================
+# DATABASE SUPABASE UNTUK OAUTH
+# ============================================================
+
+@st.cache_resource
+def get_oauth_database():
+    return create_client(
+        st.secrets["supabase"]["url"],
+        st.secrets["supabase"]["service_role_key"]
+    )
+
+
+def save_oauth_transaction(state, verifier):
+    if not state or not verifier:
+        raise RuntimeError(
+            "OAuth State atau PKCE Code Verifier kosong."
+        )
+
+    db = get_oauth_database()
+
+    from datetime import timedelta
+
+    expired_before = (
+        datetime.now(timezone.utc) - timedelta(minutes=10)
+    ).isoformat()
+
+    db.table("youtube_oauth_states").delete().lt(
+        "created_at", expired_before
+    ).execute()
+
+    db.table("youtube_oauth_states").insert({
+        "state": state,
+        "code_verifier": verifier
+    }).execute()
+
+
+def take_oauth_transaction(state):
+    if not state:
+        return None
+
+    db = get_oauth_database()
+
+    expired_before = (
+        datetime.now(timezone.utc) - timedelta(minutes=10)
+    ).isoformat()
+
+    result = (
+        db.table("youtube_oauth_states")
+        .select("code_verifier")
+        .eq("state", state)
+        .gte("created_at", expired_before)
+        .limit(1)
+        .execute()
+    )
+
+    # Hapus transaksi agar tidak digunakan ulang.
+    db.table("youtube_oauth_states").delete().eq(
+        "state", state
+    ).execute()
+
+    if not result.data:
+        return None
+
+    return result.data[0]["code_verifier"]
 st.set_page_config(
     page_title="YouTube AutoPilot AI",
     page_icon="🎬",
@@ -78,7 +143,6 @@ def get_youtube_config():
 
     return client_config, str(cfg["client_secret"]), redirect_uri
 
-
 def process_oauth_callback(client_config, client_secret, redirect_uri):
     code = st.query_params.get("code")
     returned_state = st.query_params.get("state")
@@ -94,59 +158,62 @@ def process_oauth_callback(client_config, client_secret, redirect_uri):
     if not code:
         return
 
-    oauth_state = st.session_state.get("oauth_state")
-    code_verifier = st.session_state.get("yt_code_verifier")
-
-    if (
-        not oauth_state
-        or not returned_state
-        or not hmac.compare_digest(
-            str(returned_state),
-            str(oauth_state)
-        )
-    ):
+    if not returned_state:
         st.error(
-            "OAuth State tidak cocok. Silakan mulai login Google kembali."
-        )
-        st.query_params.clear()
-        return
-
-    if not code_verifier:
-        st.error(
-            "PKCE Code Verifier tidak ditemukan. Silakan login ulang."
+            "OAuth State tidak diterima dari Google. Silakan login ulang."
         )
         st.query_params.clear()
         return
 
     try:
+        # Ambil PKCE verifier dari Supabase.
+        code_verifier = take_oauth_transaction(
+            str(returned_state)
+        )
+
+        if not code_verifier:
+            st.error(
+                "OAuth State tidak ditemukan di Supabase atau sudah "
+                "kedaluwarsa. Silakan mulai login Google kembali."
+            )
+            st.query_params.clear()
+            return
+
         flow = Flow.from_client_config(
             client_config,
             scopes=SCOPES,
-            state=oauth_state,
+            state=str(returned_state),
             redirect_uri=redirect_uri,
             autogenerate_code_verifier=False
         )
 
         flow.code_verifier = code_verifier
+
         flow.fetch_token(code=str(code))
 
+        credentials = flow.credentials
+
+        if not credentials.valid:
+            raise RuntimeError(
+                "Google belum memberikan kredensial yang valid."
+            )
+
         st.session_state["yt_credentials"] = (
-            flow.credentials.to_json()
+            credentials.to_json()
         )
         st.session_state["yt_connected"] = True
 
-        st.session_state.pop("oauth_state", None)
-        st.session_state.pop("yt_code_verifier", None)
-
         st.query_params.clear()
 
-        st.success("Login Google berhasil.")
+        st.success("Login Google berhasil!")
+
         st.rerun()
 
     except Exception as exc:
         st.error(
             "Gagal menyelesaikan login Google: " + str(exc)
         )
+
 
 
 
@@ -634,7 +701,7 @@ try:
 
     # Periksa koneksi YouTube
     youtube = get_youtube_service()
-
+    
     if youtube is None:
         st.info("Akun YouTube belum terhubung pada sesi browser ini.")
 
@@ -643,28 +710,39 @@ try:
             type="primary",
             use_container_width=True
         ):
-            flow = Flow.from_client_config(
-                client_config,
-                scopes=SCOPES,
-                redirect_uri=redirect_uri,
-                autogenerate_code_verifier=True
-            )
+            try:
+                flow = Flow.from_client_config(
+                    client_config,
+                    scopes=SCOPES,
+                    redirect_uri=redirect_uri,
+                    autogenerate_code_verifier=True
+                )
 
-            authorization_url, oauth_state = flow.authorization_url(
-                access_type="offline",
-                prompt="consent",
-                include_granted_scopes="true"
-            )
+                authorization_url, oauth_state = (
+                    flow.authorization_url(
+                        access_type="offline",
+                        prompt="consent",
+                        include_granted_scopes="true"
+                    )
+                )
 
-            st.session_state["oauth_state"] = oauth_state
-            st.session_state["yt_code_verifier"] = flow.code_verifier
+                # Simpan State dan PKCE Verifier ke Supabase
+                save_oauth_transaction(
+                    oauth_state,
+                    flow.code_verifier
+                )
 
-            st.link_button(
-                "Lanjutkan ke halaman izin Google",
-                authorization_url,
-                use_container_width=True
-            )
+                st.link_button(
+                    "Lanjutkan ke halaman izin Google",
+                    authorization_url,
+                    use_container_width=True
+                )
 
+            except Exception as exc:
+                st.error(
+                    "Tidak dapat memulai login Google: " + str(exc)
+                )
+    
     else:
         st.success("YouTube sudah terhubung pada sesi ini.")
 
