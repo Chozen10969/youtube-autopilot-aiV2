@@ -68,13 +68,16 @@ def verify_oauth_state(state: str, client_secret: str) -> bool:
     except (ValueError, AttributeError):
         return False
 
-
 def get_youtube_config():
     required = ("client_id", "client_secret", "redirect_uri")
+
     if "youtube" not in st.secrets:
-        raise RuntimeError("Bagian [youtube] belum ada di Streamlit Secrets.")
+        raise RuntimeError(
+            "Bagian [youtube] belum ada di Streamlit Secrets."
+        )
 
     cfg = st.secrets["youtube"]
+
     missing = [key for key in required if not cfg.get(key)]
     if missing:
         raise RuntimeError(
@@ -82,23 +85,28 @@ def get_youtube_config():
         )
 
     redirect_uri = str(cfg["redirect_uri"]).strip()
+
     if redirect_uri != REDIRECT_URI_EXPECTED:
         st.warning(
-            "Redirect URI di Secrets berbeda dari alamat aplikasi yang "
-            "diharapkan. Pastikan sama persis dengan URI yang didaftarkan "
-            "di Google Cloud."
+            "Redirect URI di Secrets berbeda dari alamat aplikasi "
+            "yang diharapkan. Pastikan sama persis dengan URI "
+            "yang didaftarkan di Google Cloud."
         )
 
     client_config = {
         "web": {
-            "client_id": str(cfg["859088838042-a6d3sakt9ajqt8gos4pg2n826r2qohtt.apps.googleusercontent.com"]),
-            "client_secret": str(cfg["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"]),
+            "client_id": str(cfg["client_id"]),
+            "client_secret": str(cfg["client_secret"]),
             "auth_uri": "https://accounts.google.com/o/oauth2/auth",
             "token_uri": "https://oauth2.googleapis.com/token",
             "redirect_uris": [redirect_uri]
         }
     }
+
     return client_config, str(cfg["client_secret"]), redirect_uri
+
+
+
 
 
 def process_oauth_callback(client_config, client_secret, redirect_uri):
