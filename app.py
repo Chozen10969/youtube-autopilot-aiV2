@@ -934,11 +934,6 @@ with tab3:
                             type="primary"
                         )
 
-                        
-                                try:
-                    # Seluruh proses render video
-                    ...
-
                 except Exception as e:
                     st.error(
                         f"Gagal membuat video: {str(e)}"
@@ -956,7 +951,6 @@ with tab3:
                                 os.remove(path)
                             except Exception:
                                 pass
-
 
 with tab4:
     st.subheader("Panduan dan batasan")
