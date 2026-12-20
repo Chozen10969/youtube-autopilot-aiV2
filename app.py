@@ -750,25 +750,83 @@ with tab3:
                                 fill=(255, 255, 255)
                             )
                             writer.append_data(np.asarray(image))
-                    finally:
-                        writer.close()
+                                    finally:
+                    writer.close()
 
-                    with open(output_path, "rb") as video_file:
+                # Buat file sementara untuk audio
+                voice_path = None
+                music_path = None
+                final_video_path = None
+
+                try:
+                    voice_file = tempfile.NamedTemporaryFile(
+                        delete=False, suffix=".mp3"
+                    )
+                    voice_path = voice_file.name
+                    voice_file.close()
+
+                    music_file = tempfile.NamedTemporaryFile(
+                        delete=False, suffix=".wav"
+                    )
+                    music_path = music_file.name
+                    music_file.close()
+
+                    final_file = tempfile.NamedTemporaryFile(
+                        delete=False, suffix=".mp4"
+                    )
+                    final_video_path = final_file.name
+                    final_file.close()
+
+                    narration = project["script"]
+
+                    with st.spinner("Membuat suara narator AI..."):
+                        asyncio.run(
+                            generate_ai_voice(narration, voice_path)
+                        )
+
+                    with st.spinner("Membuat musik latar..."):
+                        create_background_music(
+                            music_path,
+                            project["duration"]
+                        )
+
+                    with st.spinner("Menggabungkan suara dan video..."):
+                        combine_video_audio(
+                            output_path,
+                            voice_path,
+                            music_path,
+                            final_video_path
+                        )
+
+                    with open(final_video_path, "rb") as video_file:
                         video_bytes = video_file.read()
 
                     st.video(video_bytes)
+
                     st.download_button(
-                        "⬇️ Unduh video MP4",
+                        "⬇️ Unduh video MP4 bersuara",
                         video_bytes,
-                        file_name="video-anak.mp4",
+                        file_name="video-anak-bersuara.mp4",
                         mime="video/mp4"
                     )
-                    st.success("Render selesai. Periksa video sebelum upload.")
-                except Exception as exc:
-                    st.error("Render gagal: " + str(exc))
+
+                    st.success("Render video dengan suara berhasil!")
+
                 finally:
-                    if output_path and os.path.exists(output_path):
-                        os.remove(output_path)
+                    for temp_file in [
+                        voice_path,
+                        music_path,
+                        final_video_path
+                    ]:
+                        if temp_file and os.path.exists(temp_file):
+                            os.remove(temp_file)
+
+            except Exception as exc:
+                st.error("Render gagal: " + str(exc))
+
+            finally:
+                if output_path and os.path.exists(output_path):
+                    os.remove(output_path)
 
 with tab4:
     st.subheader("Panduan dan batasan")
