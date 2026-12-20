@@ -91,8 +91,8 @@ def get_youtube_config():
 
     client_config = {
         "web": {
-            "client_id": str(cfg["client_id"]),
-            "client_secret": str(cfg["client_secret"]),
+            "client_id": str(cfg["859088838042-a6d3sakt9ajqt8gos4pg2n826r2qohtt.apps.googleusercontent.com"]),
+            "client_secret": str(cfg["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"]),
             "auth_uri": "https://accounts.google.com/o/oauth2/auth",
             "token_uri": "https://oauth2.googleapis.com/token",
             "redirect_uris": [redirect_uri]
