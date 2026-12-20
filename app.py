@@ -634,151 +634,6 @@ with tab3:
 
         else:
             st.caption(
-                "Video dilengkapi slide animasi, "
-                "narasi suara AI bahasa Indonesia, dan musik latar."
-            )
-
-            if st.button("🎬 Render MP4", type="primary"):
-
-                output_path = None
-                voice_path = None
-                music_path = None
-                final_video_path = None
-
-                try:
-                    width, height, fps = 1280, 720, 12
-
-                    total_frames = min(
-                        900,
-                        project["duration"] * fps
-                    )
-
-                    texts = [
-                        scene["narasi"]
-                        for scene in project["storyboard"]
-                    ]
-
-                    if not texts:
-                        raise ValueError(
-                            "Storyboard belum memiliki narasi."
-                        )
-
-                    palette = [
-                        (37, 99, 160),
-                        (220, 135, 55),
-                        (55, 145, 115),
-                        (125, 90, 170),
-                        (200, 95, 125)
-                    ]
-
-                    # Membuat file video sementara
-                    output = tempfile.NamedTemporaryFile(
-                        delete=False,
-                        suffix=".mp4"
-                    )
-
-                    output_path = output.name
-                    output.close()
-
-                    # Membuat video tanpa audio terlebih dahulu
-                    writer = imageio.get_writer(
-                        output_path,
-                        fps=fps,
-                        codec="libx264",
-                        quality=7,
-                        macro_block_size=16
-                    )
-
-                    try:
-                        try:
-                            big_font = ImageFont.truetype(
-                                "DejaVuSans-Bold.ttf",
-                                58
-                            )
-
-                            small_font = ImageFont.truetype(
-                                "DejaVuSans.ttf",
-                                30
-                            )
-
-                        except Exception:
-                            big_font = ImageFont.load_default()
-                            small_font = ImageFont.load_default()
-
-                        for frame_no in range(total_frames):
-
-                            scene_index = min(
-                                len(texts) - 1,
-                                frame_no * len(texts) // total_frames
-                            )
-
-                            elapsed = frame_no / fps
-
-                            image = Image.new(
-                                "RGB",
-                                (width, height),
-                                palette[
-                                    scene_index % len(palette)
-                                ]
-                            )
-
-                            draw = ImageDraw.Draw(image)
-
-                            # Animasi lingkaran
-                            for j in range(12):
-                                x = int(
-                                    (
-                                        j * 117
-                                        + elapsed * (25 + j)
-                                    ) % (width + 100)
-                                ) - 50
-
-                                y = int(
-                                    (j * 71 + (j % 3) * 90)
-                                    % height
-                                )
-
-                                radius = 18 + (j % 4) * 8
-
-                                draw.ellipse(
-                                    (
-                                        x - radius,
-                                        y - radius,
-                                        x + radius,
-                                        y + radius
-                                    ),
-                                    fill=(255, 255, 255)
-                                )
-
-
-with tab3:
-    st.subheader("Render video MP4 dengan suara AI")
-
-    if not st.session_state.projects:
-        st.warning("Buat proyek terlebih dahulu.")
-
-    else:
-        choices = [
-            f"{i + 1}. {p['title']} — {p['status']}"
-            for i, p in enumerate(st.session_state.projects)
-        ]
-
-        selected = st.selectbox(
-            "Pilih proyek",
-            range(len(choices)),
-            format_func=lambda i: choices[i]
-        )
-
-        project = st.session_state.projects[selected]
-
-        if not project["approved"]:
-            st.warning(
-                "Proyek belum disetujui. "
-                "Setujui terlebih dahulu di tab Approval & Proyek."
-            )
-
-        else:
-            st.caption(
                 "Video dilengkapi animasi, narasi suara AI "
                 "perempuan Indonesia, dan musik latar."
             )
@@ -1079,26 +934,26 @@ with tab3:
                             type="primary"
                         )
 
-                                except Exception as e:
+                        
+                                try:
+                    # Seluruh proses render video
+                    ...
 
+                except Exception as e:
                     st.error(
                         f"Gagal membuat video: {str(e)}"
                     )
 
                 finally:
-
                     # Membersihkan file sementara
                     for path in [
                         output_path,
                         voice_path,
                         music_path
                     ]:
-
                         if path and os.path.exists(path):
-
                             try:
                                 os.remove(path)
-
                             except Exception:
                                 pass
 
