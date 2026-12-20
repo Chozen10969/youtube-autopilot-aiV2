@@ -750,6 +750,153 @@ with tab3:
                                     fill=(255, 255, 255)
                                 )
 
+
+with tab3:
+    st.subheader("Render video MP4 dengan suara AI")
+
+    if not st.session_state.projects:
+        st.warning("Buat proyek terlebih dahulu.")
+
+    else:
+        choices = [
+            f"{i + 1}. {p['title']} — {p['status']}"
+            for i, p in enumerate(st.session_state.projects)
+        ]
+
+        selected = st.selectbox(
+            "Pilih proyek",
+            range(len(choices)),
+            format_func=lambda i: choices[i]
+        )
+
+        project = st.session_state.projects[selected]
+
+        if not project["approved"]:
+            st.warning(
+                "Proyek belum disetujui. "
+                "Setujui terlebih dahulu di tab Approval & Proyek."
+            )
+
+        else:
+            st.caption(
+                "Video dilengkapi animasi, narasi suara AI "
+                "perempuan Indonesia, dan musik latar."
+            )
+
+            if st.button("🎬 Render MP4", type="primary"):
+
+                output_path = None
+                voice_path = None
+                music_path = None
+                final_video_path = None
+
+                try:
+                    width, height, fps = 1280, 720, 12
+
+                    total_frames = min(
+                        900,
+                        project["duration"] * fps
+                    )
+
+                    texts = [
+                        scene["narasi"]
+                        for scene in project["storyboard"]
+                    ]
+
+                    if not texts:
+                        raise ValueError(
+                            "Storyboard belum memiliki narasi."
+                        )
+
+                    palette = [
+                        (37, 99, 160),
+                        (220, 135, 55),
+                        (55, 145, 115),
+                        (125, 90, 170),
+                        (200, 95, 125)
+                    ]
+
+                    # Membuat file video sementara
+                    output = tempfile.NamedTemporaryFile(
+                        delete=False,
+                        suffix=".mp4"
+                    )
+
+                    output_path = output.name
+                    output.close()
+
+                    # Membuat video tanpa audio
+                    writer = imageio.get_writer(
+                        output_path,
+                        fps=fps,
+                        codec="libx264",
+                        quality=7,
+                        macro_block_size=16
+                    )
+
+                    try:
+                        # Memuat font
+                        try:
+                            big_font = ImageFont.truetype(
+                                "DejaVuSans-Bold.ttf",
+                                58
+                            )
+
+                            small_font = ImageFont.truetype(
+                                "DejaVuSans.ttf",
+                                30
+                            )
+
+                        except Exception:
+                            big_font = ImageFont.load_default()
+                            small_font = ImageFont.load_default()
+
+                        # Render setiap frame
+                        for frame_no in range(total_frames):
+
+                            scene_index = min(
+                                len(texts) - 1,
+                                frame_no * len(texts) // total_frames
+                            )
+
+                            elapsed = frame_no / fps
+
+                            image = Image.new(
+                                "RGB",
+                                (width, height),
+                                palette[
+                                    scene_index % len(palette)
+                                ]
+                            )
+
+                            draw = ImageDraw.Draw(image)
+
+                            # Animasi lingkaran
+                            for j in range(12):
+                                x = int(
+                                    (
+                                        j * 117
+                                        + elapsed * (25 + j)
+                                    ) % (width + 100)
+                                ) - 50
+
+                                y = int(
+                                    (j * 71 + (j % 3) * 90)
+                                    % height
+                                )
+
+                                radius = 18 + (j % 4) * 8
+
+                                draw.ellipse(
+                                    (
+                                        x - radius,
+                                        y - radius,
+                                        x + radius,
+                                        y + radius
+                                    ),
+                                    fill=(255, 255, 255)
+                                )
+
                             # Kotak teks
                             draw.rounded_rectangle(
                                 (90, 190, 1190, 520),
@@ -801,21 +948,104 @@ with tab3:
                     finally:
                         writer.close()
 
+                    # ========================================
+                    # MEMBUAT SUARA AI PEREMPUAN
+                    # ========================================
 
-            # Membuat file audio sementara
-            voice_file = tempfile.NamedTemporaryFile(
-                suffix=".mp3",
-                delete=False
-            )
+                    voice_file = tempfile.NamedTemporaryFile(
+                        suffix=".mp3",
+                        delete=False
+                    )
 
-            voice_path = voice_file.name
-            voice_file.close()
+                    voice_path = voice_file.name
+                    voice_file.close()
 
+                    with st.spinner("Membuat suara AI perempuan..."):
+                        asyncio.run(
+                            generate_ai_voice(
+                                project["script"],
+                                voice_path
+                            )
+                        )
 
-with tab3:
-    st.subheader("Render video MP4 dengan suara AI")
+                    # ========================================
+                    # MEMBUAT MUSIK LATAR
+                    # ========================================
 
-    # Pertahankan kode render video dengan suara AI
+                    music_file = tempfile.NamedTemporaryFile(
+                        suffix=".wav",
+                        delete=False
+                    )
+
+                    music_path = music_file.name
+                    music_file.close()
+
+                    with st.spinner("Membuat musik latar..."):
+                        create_background_music(
+                            music_path,
+                            project["duration"]
+                        )
+
+                    # ========================================
+                    # MEMBUAT VIDEO AKHIR
+                    # ========================================
+
+                    final_file = tempfile.NamedTemporaryFile(
+                        suffix=".mp4",
+                        delete=False
+                    )
+
+                    final_video_path = final_file.name
+                    final_file.close()
+
+                    with st.spinner(
+                        "Menggabungkan video, suara AI, dan musik..."
+                    ):
+                        combine_video_audio(
+                            output_path,
+                            voice_path,
+                            music_path,
+                            final_video_path
+                        )
+
+                    # ========================================
+                    # MENAMPILKAN HASIL VIDEO
+                    # ========================================
+
+                    st.success("Video MP4 berhasil dibuat!")
+
+                    st.video(final_video_path)
+
+                    with open(final_video_path, "rb") as video:
+                        video_bytes = video.read()
+
+                    st.download_button(
+                        label="⬇️ Download Video MP4",
+                        data=video_bytes,
+                        file_name="video-edukasi-anak.mp4",
+                        mime="video/mp4",
+                        use_container_width=True
+                    )
+
+                except Exception as exc:
+                    st.error(
+                        "Gagal membuat video: " + str(exc)
+                    )
+
+                finally:
+                    # Membersihkan file sementara
+                    for temp_path in [
+                        output_path,
+                        voice_path,
+                        music_path,
+                        final_video_path
+                    ]:
+                        if temp_path and os.path.exists(temp_path):
+                            try:
+                                os.remove(temp_path)
+                            except OSError:
+                                pass
+
 
 with tab4:
     st.subheader("Panduan dan batasan")
