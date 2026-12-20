@@ -21,10 +21,27 @@ from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 from supabase import create_client
 
-
 # ============================================================
 # KONFIGURASI DASAR
 # ============================================================
+st.set_page_config(
+    page_title="YouTube AutoPilot AI",
+    page_icon="🎬",
+    layout="wide"
+)
+
+st.title("🎬 YouTube AutoPilot AI")
+st.caption(
+    "Generator konten, approval, render MP4, dan upload/jadwal YouTube."
+)
+
+SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
+
+REDIRECT_URI_EXPECTED = (
+    "https://youtube-autopilot-aiv2-bohwtccwgfdksftfcjvwfz.streamlit.app/"
+)
+
+
 # ============================================================
 # DATABASE SUPABASE UNTUK OAUTH
 # ============================================================
@@ -84,7 +101,7 @@ def take_oauth_transaction(state):
     if not result.data:
         return None
 
-    return result.data[0]["code_verifier"]
+    return result.data[0]["code_verifier"] 
 st.set_page_config(
     page_title="YouTube AutoPilot AI",
     page_icon="🎬",
@@ -102,6 +119,7 @@ REDIRECT_URI_EXPECTED = (
 # FUNGSI OAUTH
 # ============================================================
 # Fungsi untuk membaca konfigurasi OAuth dari Streamlit Secrets.
+
 def get_youtube_config():
     required = ("client_id", "client_secret", "redirect_uri")
 
@@ -137,33 +155,7 @@ def get_youtube_config():
         }
     }
 
-
     return client_config, str(cfg["client_secret"]), redirect_uri
-
-
-
-    if oauth_error:
-        st.error(
-            "Google membatalkan proses izin: " + str(oauth_error)
-        )
-        st.query_params.clear()
-        return
-
-    if not code:
-        return
-
-    if not returned_state:
-        st.error(
-            "OAuth State tidak diterima dari Google. Silakan login ulang."
-        )
-        st.query_params.clear()
-        return
-
-    try:
-        # Ambil PKCE verifier dari Supabase.
-        code_verifier = take_oauth_transaction(
-            str(returned_state)
-        )
 
 def process_oauth_callback(client_config, client_secret, redirect_uri):
     code = st.query_params.get("code")
