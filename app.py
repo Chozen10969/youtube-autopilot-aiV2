@@ -606,7 +606,6 @@ with tab2:
             except Exception:
                 st.error("File JSON tidak dapat dibaca.")
 
-
 with tab3:
     st.subheader("Render video MP4 dengan suara AI")
 
@@ -690,150 +689,146 @@ with tab3:
                         macro_block_size=16
                     )
 
+                    
+                try:
                     try:
-                        try:
-                            big_font = ImageFont.truetype(
-                                "DejaVuSans-Bold.ttf",
-                                58
-                            )
+                        big_font = ImageFont.truetype(
+                            "DejaVuSans-Bold.ttf",
+                            58
+                        )
 
-                            small_font = ImageFont.truetype(
-                                "DejaVuSans.ttf",
-                                30
-                            )
+                        small_font = ImageFont.truetype(
+                            "DejaVuSans.ttf",
+                            30
+                        )
 
-                        except Exception:
-                            big_font = ImageFont.load_default()
-                            small_font = ImageFont.load_default()
+                    except Exception:
+                        big_font = ImageFont.load_default()
+                        small_font = ImageFont.load_default()
 
-                        for frame_no in range(total_frames):
+                    for frame_no in range(total_frames):
 
-                            scene_index = min(
-                                len(texts) - 1,
-                                frame_no * len(texts) // total_frames
-                            )
+                        scene_index = min(
+                            len(texts) - 1,
+                            frame_no * len(texts) // total_frames
+                        )
 
-                            elapsed = frame_no / fps
+                        elapsed = frame_no / fps
 
-                            image = Image.new(
-                                "RGB",
-                                (width, height),
-                                palette[
-                                    scene_index % len(palette)
-                                ]
-                            )
+                        image = Image.new(
+                            "RGB",
+                            (width, height),
+                            palette[
+                                scene_index % len(palette)
+                            ]
+                        )
 
-                            draw = ImageDraw.Draw(image)
+                        draw = ImageDraw.Draw(image)
 
-                            # Animasi lingkaran
-                            for j in range(12):
-                                x = int(
-                                    (
-                                        j * 117
-                                        + elapsed * (25 + j)
-                                    ) % (width + 100)
-                                ) - 50
-
-                                y = int(
-                                    (j * 71 + (j % 3) * 90)
-                                    % height
-                                )
-
-                                radius = 18 + (j % 4) * 8
-
-                                draw.ellipse(
-                                    (
-                                        x - radius,
-                                        y - radius,
-                                        x + radius,
-                                        y + radius
-                                    ),
-                                    fill=(255, 255, 255)
-                                )
-
-                            # Kotak teks
-                            draw.rounded_rectangle(
-                                (90, 190, 1190, 520),
-                                radius=45,
-                                fill=(255, 255, 255)
-                            )
-
-                            scene_text = texts[scene_index]
-
-                            bbox = draw.multiline_textbbox(
-                                (0, 0),
-                                scene_text,
-                                font=big_font,
-                                align="center"
-                            )
-
-                            text_width = bbox[2] - bbox[0]
-                            text_height = bbox[3] - bbox[1]
-
-                            draw.multiline_text(
+                        # Animasi lingkaran
+                        for j in range(12):
+                            x = int(
                                 (
-                                    (width - text_width) // 2,
-                                    350 - text_height // 2
+                                    j * 117
+                                    + elapsed * (25 + j)
+                                ) % (width + 100)
+                            ) - 50
+
+                            y = int(
+                                (j * 71 + (j % 3) * 90)
+                                % height
+                            )
+
+                            radius = 18 + (j % 4) * 8
+
+                            draw.ellipse(
+                                (
+                                    x - radius,
+                                    y - radius,
+                                    x + radius,
+                                    y + radius
                                 ),
-                                scene_text,
-                                font=big_font,
-                                fill=(30, 45, 70),
-                                align="center"
-                            )
-
-                            draw.text(
-                                (90, 75),
-                                project["title"][:55],
-                                font=small_font,
                                 fill=(255, 255, 255)
                             )
 
-                            draw.text(
-                                (90, 630),
-                                channel + " • Belajar sambil bermain",
-                                font=small_font,
-                                fill=(255, 255, 255)
-                            )
+                        # Kotak teks
+                        draw.rounded_rectangle(
+                            (90, 190, 1190, 520),
+                            radius=45,
+                            fill=(255, 255, 255)
+                        )
 
-                            writer.append_data(
-                                np.asarray(image)
-                            )
+                        scene_text = texts[scene_index]
 
-                    finally:
-                        writer.close()
+                        bbox = draw.multiline_textbbox(
+                            (0, 0),
+                            scene_text,
+                            font=big_font,
+                            align="center"
+                        )
 
-                                        # Membuat file audio sementara
-                    voice_file = tempfile.NamedTemporaryFile(
-                        suffix=".mp3",
-                        delete=False
-                    )
+                        text_width = bbox[2] - bbox[0]
+                        text_height = bbox[3] - bbox[1]
 
-                    voice_path = voice_file.name
-                    voice_file.close()
+                        draw.multiline_text(
+                            (
+                                (width - text_width) // 2,
+                                350 - text_height // 2
+                            ),
+                            scene_text,
+                            font=big_font,
+                            fill=(30, 45, 70),
+                            align="center"
+                        )
+
+                        draw.text(
+                            (90, 75),
+                            project["title"][:55],
+                            font=small_font,
+                            fill=(255, 255, 255)
+                        )
+
+                        draw.text(
+                            (90, 630),
+                            channel + " • Belajar sambil bermain",
+                            font=small_font,
+                            fill=(255, 255, 255)
+                        )
+
+                        writer.append_data(
+                            np.asarray(image)
+                        )
+
+                finally:
+                    writer.close()
+
+            # Membuat file audio sementara
+            voice_file = tempfile.NamedTemporaryFile(
+                suffix=".mp3",
+                delete=False
+            )
+
+            voice_path = voice_file.name
+            voice_file.close()
+
 
 with tab3:
     st.subheader("Render video MP4 dengan suara AI")
 
-    # Seluruh kode render video dengan suara AI
-    # Pertahankan kode yang sudah kamu miliki
-
+    # Pertahankan kode render video dengan suara AI
 
 with tab4:
     st.subheader("Panduan dan batasan")
-    st.markdown("""
-**Alur kerja**
-1. Buat konsep konten di Generator Harian.
-2. Periksa dan setujui konten.
-3. Render video MP4.
-4. Hubungkan akun Google pada bagian Upload YouTube di bawah.
-5. Upload video atau jadwalkan publikasi.
 
-**Catatan**
-- Proyek masih tersimpan di sesi browser. Unduh cadangan JSON secara berkala.
-- Generator naskah memakai template lokal.
-- Render MP4 berupa slide animasi sederhana dengan narasi suara AI dan musik latar, bukan animasi 3D.
-- Tandai video sebagai “Dibuat untuk Anak-anak” jika memang ditujukan untuk anak.
-""")
+    st.markdown("""
+    **Alur kerja**
+
+    1. Buat konsep konten di Generator Harian.
+    2. Periksa dan setujui konten.
+    3. Render video MP4.
+    4. Hubungkan akun Google pada bagian Upload YouTube.
+    5. Upload video atau jadwalkan publikasi.
+    """)
 
 
 # ============================================================
