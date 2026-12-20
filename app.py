@@ -135,7 +135,7 @@ def process_oauth_callback(client_config, client_secret, redirect_uri):
             redirect_uri=redirect_uri
         )
         # Kirim URL callback lengkap agar library dapat membaca code/state.
-        flow.fetch_token(authorization_response=st.context.url)
+        flow.fetch_token(code=str(code))
 
         st.session_state["yt_credentials"] = flow.credentials.to_json()
         st.session_state["yt_connected"] = True
