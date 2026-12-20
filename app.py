@@ -36,38 +36,10 @@ SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
 REDIRECT_URI_EXPECTED = (
     "https://youtube-autopilot-aiv2-bohwtccwgfdksftfcjvwfz.streamlit.app/"
 )
-
-# Aktifkan HTTPS wajib untuk aplikasi Streamlit Cloud.
-os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "0"
-
-
 # ============================================================
 # FUNGSI OAUTH
-# State dibuat bertanda tangan supaya callback tidak bergantung
-# pada st.session_state yang bisa berubah saat kembali dari Google.
 # ============================================================
-def make_oauth_state(client_secret: str) -> str:
-    nonce = secrets.token_urlsafe(32)
-    signature = hmac.new(
-        client_secret.encode("utf-8"),
-        nonce.encode("utf-8"),
-        hashlib.sha256
-    ).hexdigest()
-    return f"{nonce}.{signature}"
-
-
-def verify_oauth_state(state: str, client_secret: str) -> bool:
-    try:
-        nonce, supplied_signature = state.rsplit(".", 1)
-        expected_signature = hmac.new(
-            client_secret.encode("utf-8"),
-            nonce.encode("utf-8"),
-            hashlib.sha256
-        ).hexdigest()
-        return hmac.compare_digest(supplied_signature, expected_signature)
-    except (ValueError, AttributeError):
-        return False
-
+# Fungsi untuk membaca konfigurasi OAuth dari Streamlit Secrets.
 def get_youtube_config():
     required = ("client_id", "client_secret", "redirect_uri")
 
@@ -655,12 +627,13 @@ st.header("📺 Upload dan Jadwalkan YouTube")
 
 try:
     client_config, client_secret, redirect_uri = get_youtube_config()
+
     st.write("PEMERIKSAAN LOGIN GOOGLE")
     st.write("Kode diterima:", bool(st.query_params.get("code")))
     st.write("State diterima:", bool(st.query_params.get("state")))
     st.write("Error Google:", st.query_params.get("error", "Tidak ada"))
-   
-    # Callback diproses sebelum tombol login dan sebelum UI upload.
+
+    # Proses callback Google
     process_oauth_callback(
         client_config,
         client_secret,
@@ -669,38 +642,39 @@ try:
 
     youtube = get_youtube_service()
 
-if youtube is None:
-    st.info("Akun YouTube belum terhubung pada sesi browser ini.")
+    if youtube is None:
+        st.info("Akun YouTube belum terhubung pada sesi browser ini.")
 
-    if st.button(
-        "🔐 Hubungkan Google",
-        type="primary",
-        use_container_width=True
-    ):
-        flow = Flow.from_client_config(
-            client_config,
-            scopes=SCOPES,
-            redirect_uri=redirect_uri,
-            autogenerate_code_verifier=True
-        )
-
-        authorization_url, oauth_state = flow.authorization_url(
-            access_type="offline",
-            prompt="consent",
-            include_granted_scopes="true"
-        )
-
-        st.session_state["oauth_state"] = oauth_state
-        st.session_state["yt_code_verifier"] = flow.code_verifier
-
-        st.link_button(
-            "Lanjutkan ke halaman izin Google",
-            authorization_url,
+        if st.button(
+            "🔐 Hubungkan Google",
+            type="primary",
             use_container_width=True
-        )
+        ):
+            flow = Flow.from_client_config(
+                client_config,
+                scopes=SCOPES,
+                redirect_uri=redirect_uri,
+                autogenerate_code_verifier=True
+            )
+
+            authorization_url, oauth_state = flow.authorization_url(
+                access_type="offline",
+                prompt="consent",
+                include_granted_scopes="true"
+            )
+
+            st.session_state["oauth_state"] = oauth_state
+            st.session_state["yt_code_verifier"] = flow.code_verifier
+
+            st.link_button(
+                "Lanjutkan ke halaman izin Google",
+                authorization_url,
+                use_container_width=True
+            )
 
     else:
         st.success("YouTube sudah terhubung pada sesi ini.")
+
         if st.button("Putuskan koneksi pada sesi ini"):
             st.session_state.pop("yt_credentials", None)
             st.session_state["yt_connected"] = False
@@ -711,14 +685,17 @@ if youtube is None:
             type=["mp4"],
             key="yt_video_file"
         )
+
         video_title = st.text_input(
             "Judul video",
             key="yt_video_title"
         )
+
         video_description = st.text_area(
             "Deskripsi video",
             key="yt_video_description"
         )
+
         publish_mode = st.radio(
             "Jenis publikasi",
             ["Upload biasa", "Jadwalkan publikasi"],
@@ -731,25 +708,31 @@ if youtube is None:
         )
 
         publish_at = None
+
         if publish_mode == "Jadwalkan publikasi":
             st.info(
                 "Jadwal menggunakan zona waktu WIB. Video akan diunggah "
                 "sebagai Private dan dipublikasikan otomatis pada waktunya."
             )
+
             publish_date = st.date_input(
                 "Tanggal tayang",
                 value=date.today(),
                 min_value=date.today()
             )
+
             publish_time = st.time_input(
                 "Jam tayang WIB",
                 value=datetime.strptime("09:00", "%H:%M").time()
             )
+
             jakarta = ZoneInfo("Asia/Jakarta")
+
             scheduled_local = datetime.combine(
                 publish_date,
                 publish_time
             ).replace(tzinfo=jakarta)
+
             now_local = datetime.now(jakarta)
 
             if scheduled_local <= now_local:
@@ -771,13 +754,16 @@ if youtube is None:
         if upload_clicked:
             if video_file is None or not video_title.strip():
                 st.warning("Pilih video MP4 dan isi judul terlebih dahulu.")
+
             elif (
                 publish_mode == "Jadwalkan publikasi"
                 and publish_at is None
             ):
                 st.error("Jadwal belum valid. Pilih waktu di masa depan.")
+
             else:
                 temp_path = None
+
                 try:
                     with tempfile.NamedTemporaryFile(
                         delete=False,
@@ -793,6 +779,7 @@ if youtube is None:
                             else privacy
                         )
                     }
+
                     if publish_mode == "Jadwalkan publikasi":
                         status["publishAt"] = publish_at
 
@@ -817,22 +804,27 @@ if youtube is None:
                         result = upload_request.execute()
 
                     video_id = result.get("id")
+
                     st.success("Video berhasil diunggah ke YouTube.")
+
                     st.markdown(
                         f"[Buka video di YouTube]"
                         f"(https://www.youtube.com/watch?v={video_id})"
                     )
+
                     if publish_mode == "Jadwalkan publikasi":
                         st.write(
                             "Jadwal tayang WIB:",
                             scheduled_local.strftime("%d-%m-%Y %H:%M")
                         )
+
                 except Exception as exc:
                     st.error("Upload gagal: " + str(exc))
                     st.caption(
                         "Pastikan YouTube Data API v3 aktif di project Google "
                         "Cloud yang sama dengan OAuth Client."
                     )
+
                 finally:
                     if temp_path and os.path.exists(temp_path):
                         os.remove(temp_path)
@@ -845,6 +837,7 @@ except Exception as exc:
     )
 
 st.divider()
+
 st.caption(
     "YouTube AutoPilot AI • Prototipe • Periksa konten dan izin sebelum publikasi."
 )
