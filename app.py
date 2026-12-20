@@ -217,3 +217,134 @@ with tab4:
 
 st.divider()
 st.caption("YouTube AutoPilot AI v0.2 • Gratis untuk prototipe • Approval manual wajib")
+# ===== KONEKSI DAN UPLOAD YOUTUBE =====
+import os
+from google_auth_oauthlib.flow import Flow
+from google.oauth2.credentials import Credentials
+from googleapiclient.discovery import build
+from googleapiclient.http import MediaFileUpload
+
+st.divider()
+st.header("📺 Upload ke YouTube")
+
+SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
+
+try:
+    client_config = {
+        "web": {
+            "client_id": st.secrets["youtube"]["client_id"],
+            "client_secret": st.secrets["youtube"]["client_secret"],
+            "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+            "token_uri": "https://oauth2.googleapis.com/token",
+            "redirect_uris": [st.secrets["youtube"]["redirect_uri"]]
+        }
+    }
+
+    redirect_uri = st.secrets["youtube"]["redirect_uri"]
+
+    if "yt_credentials" not in st.session_state:
+        st.session_state.yt_credentials = None
+
+    code = st.query_params.get("code")
+    returned_state = st.query_params.get("state")
+
+    if code and returned_state:
+        if returned_state == st.session_state.get("yt_oauth_state"):
+            flow = Flow.from_client_config(
+                client_config,
+                scopes=SCOPES,
+                state=returned_state,
+                redirect_uri=redirect_uri
+            )
+            flow.fetch_token(code=code)
+            st.session_state.yt_credentials = flow.credentials.to_json()
+            st.query_params.clear()
+            st.success("Login Google berhasil!")
+            st.rerun()
+        else:
+            st.error("Status login tidak cocok. Silakan login ulang.")
+
+    if st.session_state.yt_credentials:
+        credentials = Credentials.from_authorized_user_info(
+            json.loads(st.session_state.yt_credentials),
+            SCOPES
+        )
+
+        if credentials.expired and credentials.refresh_token:
+            from google.auth.transport.requests import Request
+            credentials.refresh(Request())
+            st.session_state.yt_credentials = credentials.to_json()
+
+        youtube = build("youtube", "v3", credentials=credentials)
+        st.success("YouTube sudah terhubung!")
+
+        video_file = st.file_uploader(
+            "Pilih video MP4 untuk diupload",
+            type=["mp4"]
+        )
+        video_title = st.text_input("Judul video")
+        video_description = st.text_area("Deskripsi video")
+
+        privacy = st.selectbox(
+            "Privasi video",
+            ["private", "unlisted", "public"]
+        )
+
+        if st.button("🚀 Upload ke YouTube"):
+            if video_file and video_title:
+                temp = tempfile.NamedTemporaryFile(
+                    delete=False, suffix=".mp4"
+                )
+                temp.write(video_file.getvalue())
+                temp.close()
+
+                try:
+                    request = youtube.videos().insert(
+                        part="snippet,status",
+                        body={
+                            "snippet": {
+                                "title": video_title,
+                                "description": video_description,
+                                "categoryId": "22"
+                            },
+                            "status": {
+                                "privacyStatus": privacy
+                            }
+                        },
+                        media_body=MediaFileUpload(
+                            temp.name,
+                            mimetype="video/mp4",
+                            resumable=True
+                        )
+                    )
+                    result = request.execute()
+                    st.success("Video berhasil diupload!")
+                    st.write(
+                        "https://www.youtube.com/watch?v="
+                        + result["id"]
+                    )
+                except Exception as e:
+                    st.error(f"Upload gagal: {e}")
+                finally:
+                    os.remove(temp.name)
+            else:
+                st.warning("Pilih video dan isi judul terlebih dahulu.")
+
+    else:
+        st.info("Hubungkan akun Google terlebih dahulu.")
+
+        if st.button("🔐 Login dengan Google"):
+            flow = Flow.from_client_config(
+                client_config,
+                scopes=SCOPES,
+                redirect_uri=redirect_uri
+            )
+            auth_url, state = flow.authorization_url(
+                access_type="offline",
+                prompt="consent"
+            )
+            st.session_state.yt_oauth_state = state
+            st.markdown(f"[Klik di sini untuk login Google]({auth_url})")
+
+except Exception as e:
+    st.error(f"Konfigurasi YouTube belum siap: {e}")
