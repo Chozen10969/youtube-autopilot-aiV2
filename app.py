@@ -247,8 +247,7 @@ try:
 
     code = st.query_params.get("code")
     returned_state = st.query_params.get("state")
-    st.write("DEBUG - Kode diterima:", bool(code))
-st.write("DEBUG - State diterima:", bool(returned_state))
+    st.write("DEBUG - Kode diterima:", bool(code))    st.write("DEBUG - State diterima:", bool(returned_state))
 
     if code and returned_state:
         if returned_state == st.session_state.get("yt_oauth_state"):
