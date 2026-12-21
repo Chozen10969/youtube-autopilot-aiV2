@@ -186,90 +186,27 @@ def get_youtube_service():
 
 
 # ============================================================
-# AI MULTI-AGENT: OPENAI + GEMINI
 # ============================================================
+# SMART MULTI-AI ROUTER: OPENAI + GEMINI + OPTIONAL FALLBACKS
+# ============================================================
+from multi_ai_router import generate_json
+
+
 def get_ai_config():
     cfg = st.secrets.get("ai", {})
-    return {
-        "openai_api_key": str(cfg.get("openai_api_key", "")).strip(),
-        "gemini_api_key": str(cfg.get("gemini_api_key", "")).strip(),
-        "openai_model": str(cfg.get("openai_model", "gpt-4.1-mini")).strip(),
-        "gemini_model": str(cfg.get("gemini_model", "gemini-2.5-flash")).strip(),
+    providers = {
+        "openai": ("openai_api_key", "openai_model", "gpt-4.1-mini"),
+        "gemini": ("gemini_api_key", "gemini_model", "gemini-2.5-flash"),
+        "claude": ("anthropic_api_key", "claude_model", "claude-3-5-haiku-latest"),
+        "deepseek": ("deepseek_api_key", "deepseek_model", "deepseek-chat"),
+        "groq": ("groq_api_key", "groq_model", "llama-3.3-70b-versatile"),
+        "openrouter": ("openrouter_api_key", "openrouter_model", "openai/gpt-4.1-mini"),
     }
-
-
-def extract_json_object(text):
-    text = str(text).strip()
-    if text.startswith("```"):
-        text = text.split("\n", 1)[-1]
-        if text.endswith("```"):
-            text = text[:-3]
-    start, end = text.find("{"), text.rfind("}")
-    if start < 0 or end <= start:
-        raise ValueError("Respons AI tidak berisi objek JSON yang valid.")
-    return json.loads(text[start:end + 1])
-
-
-def call_openai_agent(api_key, model, prompt):
-    response = requests.post(
-        "https://api.openai.com/v1/chat/completions",
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        },
-        json={
-            "model": model,
-            "temperature": 0.7,
-            "response_format": {"type": "json_object"},
-            "messages": [
-                {
-                    "role": "system",
-                    "content": (
-                        "Kamu adalah AI agent profesional untuk produksi "
-                        "YouTube edukasi anak. Hasil harus orisinal, aman, "
-                        "sesuai usia, dan berupa JSON valid."
-                    ),
-                },
-                {"role": "user", "content": prompt},
-            ],
-        },
-        timeout=90,
-    )
-    if not response.ok:
-        raise RuntimeError(
-            f"OpenAI API ({response.status_code}): "
-            + response.text[:700]
-        )
-    return extract_json_object(
-        response.json()["choices"][0]["message"]["content"]
-    )
-
-
-def call_gemini_agent(api_key, model, prompt):
-    url = (
-        "https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{model}:generateContent?key={api_key}"
-    )
-    response = requests.post(
-        url,
-        headers={"Content-Type": "application/json"},
-        json={
-            "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {
-                "temperature": 0.7,
-                "responseMimeType": "application/json",
-            },
-        },
-        timeout=90,
-    )
-    if not response.ok:
-        raise RuntimeError(
-            f"Gemini API ({response.status_code}): "
-            + response.text[:700]
-        )
-    data = response.json()
-    candidate = data["candidates"][0]["content"]["parts"][0]["text"]
-    return extract_json_object(candidate)
+    result = {}
+    for provider, (key_name, model_name, default_model) in providers.items():
+        result[f"{provider}_api_key"] = str(cfg.get(key_name, "")).strip()
+        result[f"{provider}_model"] = str(cfg.get(model_name, default_model)).strip()
+    return result
 
 
 def normalize_ai_project(data, topic, channel, style, duration, age):
@@ -314,16 +251,36 @@ def normalize_ai_project(data, topic, channel, style, duration, age):
         "status": "Menunggu persetujuan",
         "approved": False,
         "created": date.today().isoformat(),
-        "ai_agents": ["OpenAI", "Google Gemini"],
     }
 
 
 def run_youtube_multi_agent(topic, channel, style, duration, age):
+    import os
+
     cfg = get_ai_config()
-    if not cfg["openai_api_key"] or not cfg["gemini_api_key"]:
-        raise RuntimeError(
-            "Kedua API key wajib diisi pada Streamlit Secrets bagian [ai]."
-        )
+    env_names = {
+        "openai": "OPENAI_API_KEY",
+        "gemini": "GEMINI_API_KEY",
+        "claude": "ANTHROPIC_API_KEY",
+        "deepseek": "DEEPSEEK_API_KEY",
+        "groq": "GROQ_API_KEY",
+        "openrouter": "OPENROUTER_API_KEY",
+    }
+    model_env_names = {
+        "openai": "OPENAI_MODEL",
+        "gemini": "GEMINI_MODEL",
+        "claude": "CLAUDE_MODEL",
+        "deepseek": "DEEPSEEK_MODEL",
+        "groq": "GROQ_MODEL",
+        "openrouter": "OPENROUTER_MODEL",
+    }
+    for provider, env_name in env_names.items():
+        key = cfg[f"{provider}_api_key"]
+        if key:
+            os.environ[env_name] = key
+        else:
+            os.environ.pop(env_name, None)
+        os.environ[model_env_names[provider]] = cfg[f"{provider}_model"]
 
     prompt = f"""
 Buat paket produksi video YouTube edukasi anak berbahasa Indonesia.
@@ -334,9 +291,8 @@ Durasi target: {duration} detik
 Usia penonton: {age}
 
 Buat naskah orisinal, ramah anak, faktual untuk materi sederhana, tanpa
-klaim berbahaya. Gunakan karakter kartun 3D orisinal, satu karakter utama
-yang bergerak pada setiap adegan. Jangan meniru karakter, lagu, merek,
-atau karya berhak cipta yang sudah dikenal.
+klaim berbahaya. Gunakan karakter kartun 3D orisinal. Jangan meniru
+karakter, lagu, merek, atau karya berhak cipta yang sudah dikenal.
 
 Kembalikan SATU objek JSON dengan struktur:
 {{
@@ -356,43 +312,18 @@ Kembalikan SATU objek JSON dengan struktur:
 Buat 3 sampai 8 adegan. Total durasi mendekati durasi target.
 Jangan sertakan markdown atau teks di luar JSON.
 """
-
-    openai_result = call_openai_agent(
-        cfg["openai_api_key"], cfg["openai_model"], prompt
+    result, provider, fallback_errors = generate_json(
+        prompt,
+        preferred=("openai", "gemini", "claude", "deepseek", "groq", "openrouter"),
+        timeout=90,
     )
-    gemini_result = call_gemini_agent(
-        cfg["gemini_api_key"], cfg["gemini_model"], prompt
-    )
-
-    # Manager menggunakan kedua keluaran: OpenAI menyusun draf akhir,
-    # sementara Gemini menjadi pemeriksaan alternatif dan cadangan.
-    manager_prompt = f"""
-Kamu adalah AI Master Manager. Satukan dua hasil agen berikut menjadi
-paket konten final terbaik. Pertahankan fakta yang aman dan sesuai usia,
-hapus pengulangan, dan pastikan storyboard konsisten dengan naskah.
-Konteks: {topic}; channel {channel}; durasi {duration} detik; usia {age}.
-HASIL OPENAI:
-{json.dumps(openai_result, ensure_ascii=False)}
-HASIL GEMINI:
-{json.dumps(gemini_result, ensure_ascii=False)}
-Kembalikan hanya JSON dengan kunci title, description, tags, script,
-lyric, storyboard. Struktur storyboard: visual, narasi, durasi_detik.
-"""
-    try:
-        final_result = call_openai_agent(
-            cfg["openai_api_key"], cfg["openai_model"], manager_prompt
-        )
-    except Exception:
-        # Jika tahap sintesis gagal, hasil OpenAI tetap dapat dipakai;
-        # kedua mesin sudah dijalankan dan hasil Gemini tetap diperiksa.
-        final_result = openai_result
-
-    return normalize_ai_project(
-        final_result, topic, channel, style, duration, age
-    )
+    project = normalize_ai_project(result, topic, channel, style, duration, age)
+    project["ai_provider"] = provider
+    project["ai_agents"] = [provider]
+    project["ai_fallback_errors"] = fallback_errors
+    return project
 
 
-# ============================================================
 # DATA PROYEK DAN GENERATOR
 # ============================================================
 if "projects" not in st.session_state:
@@ -814,9 +745,9 @@ with tab3:
                         os.remove(output_path)
 
 with tab5:
-    st.subheader("🤖 Produksi konten dengan OpenAI + Gemini")
+    st.subheader("🤖 Produksi konten dengan Smart Multi-AI")
     st.caption(
-        "Research/Content/SEO agents menghasilkan dua draf; AI Manager "
+        "Router memilih AI utama dan berpindah otomatis ke AI cadangan jika diperlukan. "
         "menyatukan hasil menjadi satu proyek untuk diperiksa."
     )
     ai_topic = st.selectbox("Topik AI Agent", TOPICS, key="agent_topic")
@@ -836,14 +767,14 @@ with tab5:
     ):
         try:
             with st.spinner(
-                "OpenAI dan Gemini sedang bekerja; AI Manager menyusun hasil..."
+                "Smart AI Router sedang memilih penyedia dan membuat konten..."
             ):
                 ai_project = run_youtube_multi_agent(
                     ai_topic, channel, style, ai_duration, ai_age
                 )
             st.session_state.projects.insert(0, ai_project)
             st.success(
-                "Kedua mesin AI selesai. Proyek ditambahkan ke Approval & Proyek."
+                f"Konten selesai menggunakan {ai_project.get('ai_provider', 'AI')}. Proyek ditambahkan ke Approval & Proyek."
             )
             st.rerun()
         except Exception as exc:
@@ -852,10 +783,13 @@ with tab5:
     with st.expander("Status konfigurasi API"):
         ai_cfg = get_ai_config()
         st.write({
-            "OpenAI API key tersedia": bool(ai_cfg["openai_api_key"]),
-            "Gemini API key tersedia": bool(ai_cfg["gemini_api_key"]),
-            "OpenAI model": ai_cfg["openai_model"],
-            "Gemini model": ai_cfg["gemini_model"],
+            "OpenAI tersedia": bool(ai_cfg["openai_api_key"]),
+            "Gemini tersedia": bool(ai_cfg["gemini_api_key"]),
+            "Claude tersedia": bool(ai_cfg["claude_api_key"]),
+            "DeepSeek tersedia": bool(ai_cfg["deepseek_api_key"]),
+            "Groq tersedia": bool(ai_cfg["groq_api_key"]),
+            "OpenRouter tersedia": bool(ai_cfg["openrouter_api_key"]),
+            "Urutan utama": "OpenAI → Gemini → Claude → DeepSeek → Groq → OpenRouter",
         })
 
 
