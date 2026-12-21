@@ -19,6 +19,7 @@ from google.oauth2.credentials import Credentials
 from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
+from youtube_token_store import save_refresh_token
 
 
 # ============================================================
@@ -137,6 +138,23 @@ def process_oauth_callback(client_config, client_secret, redirect_uri):
         )
 
         flow.fetch_token(code=str(code))
+
+        supabase_cfg = st.secrets.get("supabase", {})
+        supabase_url = str(
+            os.getenv("SUPABASE_URL")
+            or st.secrets.get("SUPABASE_URL", "")
+            or supabase_cfg.get("url", "")
+        ).strip()
+        supabase_service_key = str(
+            os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+            or st.secrets.get("SUPABASE_SERVICE_ROLE_KEY", "")
+            or supabase_cfg.get("service_role_key", "")
+        ).strip()
+        save_refresh_token(
+            flow.credentials.refresh_token,
+            supabase_url,
+            supabase_service_key,
+        )
 
         st.session_state["yt_credentials"] = (
             flow.credentials.to_json()
