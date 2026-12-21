@@ -102,7 +102,9 @@ pengumpulan data anak, atau tautan eksternal.
 """
     try:
         final_content, provider, fallback_errors = generate_json(
-            prompt, preferred=("openai", "gemini", "claude", "deepseek", "groq", "openrouter")
+            prompt,
+            task="creative",
+            required_keys=("title", "script", "storyboard"),
         )
 
         title = str(final_content.get("title") or "").strip()
