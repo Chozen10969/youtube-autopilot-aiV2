@@ -137,15 +137,26 @@ def _chat_completion(provider: str, prompt: str, timeout: int) -> dict[str, Any]
     return _extract_json(response.json()["choices"][0]["message"]["content"])
 
 
+TASK_ORDER = {
+    "creative": ("gemini", "openai", "claude", "deepseek", "groq", "openrouter"),
+    "analysis": ("openai", "claude", "deepseek", "gemini", "groq", "openrouter"),
+    "seo": ("openai", "gemini", "groq", "deepseek", "claude", "openrouter"),
+    "general": PROVIDER_ORDER,
+}
+
+
 def generate_json(
     prompt: str,
     *,
-    preferred: tuple[str, ...] = PROVIDER_ORDER,
+    task: str = "general",
+    preferred: tuple[str, ...] | None = None,
+    required_keys: tuple[str, ...] = (),
     timeout: int = 120,
 ) -> tuple[dict[str, Any], str, list[str]]:
-    """Try preferred configured providers in order; return data, provider, and failures."""
+    """Route by task, validate required fields, and fall back on provider errors."""
     available = configured_providers()
-    order = [name for name in preferred if name in available]
+    selected_order = preferred or TASK_ORDER.get(task, TASK_ORDER["general"])
+    order = [name for name in selected_order if name in available]
     order.extend(name for name in available if name not in order)
     if not order:
         raise RuntimeError(
@@ -158,7 +169,10 @@ def generate_json(
     for provider in order:
         try:
             result = _chat_completion(provider, prompt, timeout)
-            print(f"AI router selected provider: {provider} ({_model(provider)})")
+            missing = [field for field in required_keys if field not in result or result[field] in (None, "", [])]
+            if missing:
+                raise ValueError("JSON response missing required fields: " + ", ".join(missing))
+            print(f"AI router selected provider: {provider} for task={task} ({_model(provider)})")
             return result, provider, errors
         except Exception as exc:
             message = f"{provider}: {type(exc).__name__}: {str(exc)[:350]}"
