@@ -36,7 +36,18 @@ def ask_openai(api_key: str, model: str, prompt: str) -> dict:
         },
         timeout=120,
     )
-    response.raise_for_status()
+    if not response.ok:
+        detail = response.text[:500]
+        if response.status_code == 401:
+            raise RuntimeError(
+                "OpenAI returned 401 Unauthorized. Check that GitHub Actions "
+                "secret OPENAI_API_KEY contains a valid, active OpenAI API key. "
+                "Create a fresh key if needed and replace the secret. "
+                "Provider detail: " + detail
+            )
+        raise RuntimeError(
+            f"OpenAI API ({response.status_code}): " + detail
+        )
     content = response.json()["choices"][0]["message"]["content"]
     return json.loads(content)
 
