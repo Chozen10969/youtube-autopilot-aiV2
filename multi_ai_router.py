@@ -7,7 +7,7 @@ import requests
 
 PROVIDER_ORDER = ("gemini", "openrouter", "groq")
 DEFAULT_MODELS = {
-    "gemini": "gemini-2.5-flash",
+    "gemini": "gemini-3.8-flash",
     "openrouter": "openrouter/free",
     "groq": "openai/gpt-oss-20b",
 }
@@ -38,7 +38,16 @@ def _extract_json(raw: str) -> dict[str, Any]:
 
 
 def _model(provider: str) -> str:
-    return os.getenv(f"{provider.upper()}_MODEL", "").strip() or DEFAULT_MODELS[provider]
+    configured = os.getenv(f"{provider.upper()}_MODEL", "").strip()
+    model = configured or DEFAULT_MODELS[provider]
+    if provider == "gemini":
+        # Gemini REST paths require the bare model ID, not "models/<id>".
+        model = model.removeprefix("models/").strip("/")
+        # Gemini 2.5 Flash/Pro were retired on 2026-12-01. Ignore stale
+        # GitHub Actions variables that still request those model IDs.
+        if model in {"gemini-2.5-flash", "gemini-2.5-pro"}:
+            model = DEFAULT_MODELS["gemini"]
+    return model
 
 
 def _chat_completion(provider: str, prompt: str, timeout: int) -> dict[str, Any]:
