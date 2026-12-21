@@ -134,7 +134,9 @@ def render_job(job, supabase):
                 BUCKET,
                 options={
                     "public": False,
-                    "file_size_limit": 104857600,
+                    # Respect the Supabase project's global upload-size limit.
+                    # Omitting file_size_limit avoids requesting a limit above
+                    # the plan's maximum (which Storage rejects with HTTP 413).
                     "allowed_mime_types": ["video/mp4"],
                 },
             )
