@@ -24,5 +24,8 @@ create index if not exists autopilot_jobs_local_date_idx
 
 alter table public.autopilot_jobs enable row level security;
 
--- The scheduler uses the Supabase service-role key from GitHub Actions
--- secrets. Never put that key in app.py, Git, or Streamlit-visible output.
+-- The scheduler uses the Supabase service-role key from GitHub Actions.
+-- Grant the permissions required by the scheduler's upsert operation.
+grant select, insert, update on table public.autopilot_jobs to service_role;
+
+-- Never put the service-role key in app.py, Git, or Streamlit-visible output.
