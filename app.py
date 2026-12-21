@@ -884,10 +884,11 @@ with tab4:
 st.divider()
 st.header("📺 Upload dan Jadwalkan YouTube")
 
+
 try:
     client_config, client_secret, redirect_uri = get_youtube_config()
 
-    # Callback diproses sebelum tombol login dan sebelum UI upload.
+    # Callback diproses sebelum tombol login dan UI upload
     process_oauth_callback(
         client_config,
         client_secret,
@@ -895,6 +896,12 @@ try:
     )
 
     youtube = get_youtube_service()
+
+except Exception as exc:
+    st.error(
+        f"Gagal memuat koneksi YouTube: {str(exc)}"
+    )
+    youtube = None
 
 
 if youtube is None:
@@ -907,7 +914,6 @@ if youtube is None:
     ):
         oauth_state = make_oauth_state(client_secret)
 
-        # OAuth tanpa PKCE agar sesuai dengan callback
         flow = Flow.from_client_config(
             client_config,
             scopes=SCOPES,
@@ -931,57 +937,66 @@ if youtube is None:
 else:
     st.success("YouTube sudah terhubung pada sesi ini.")
 
-    else:
-        st.success("YouTube sudah terhubung pada sesi ini.")
-        if st.button("Putuskan koneksi pada sesi ini"):
-            st.session_state.pop("yt_credentials", None)
-            st.session_state["yt_connected"] = False
-            st.rerun()
+    if st.button("Putuskan koneksi pada sesi ini"):
+        st.session_state.pop("yt_credentials", None)
+        st.session_state["yt_connected"] = False
+        st.rerun()
 
-        video_file = st.file_uploader(
-            "Pilih video MP4 untuk diupload",
-            type=["mp4"],
-            key="yt_video_file"
-        )
-        video_title = st.text_input(
-            "Judul video",
-            key="yt_video_title"
-        )
-        video_description = st.text_area(
-            "Deskripsi video",
-            key="yt_video_description"
-        )
-        publish_mode = st.radio(
-            "Jenis publikasi",
-            ["Upload biasa", "Jadwalkan publikasi"],
-            horizontal=True
-        )
+    video_file = st.file_uploader(
+        "Pilih video MP4 untuk diupload",
+        type=["mp4"],
+        key="yt_video_file"
+    )
 
-        privacy = st.selectbox(
-            "Privasi untuk upload biasa",
-            ["private", "unlisted", "public"]
-        )
+    video_title = st.text_input(
+        "Judul video",
+        key="yt_video_title"
+    )
+
+    video_description = st.text_area(
+        "Deskripsi video",
+        key="yt_video_description"
+    )
+
+    publish_mode = st.radio(
+        "Jenis publikasi",
+        ["Upload biasa", "Jadwalkan publikasi"],
+        horizontal=True
+    )
+
+    privacy = st.selectbox(
+        "Privasi untuk upload biasa",
+        ["private", "unlisted", "public"]
+    )
+
+
 
         publish_at = None
+
         if publish_mode == "Jadwalkan publikasi":
             st.info(
                 "Jadwal menggunakan zona waktu WIB. Video akan diunggah "
                 "sebagai Private dan dipublikasikan otomatis pada waktunya."
             )
+
             publish_date = st.date_input(
                 "Tanggal tayang",
                 value=date.today(),
                 min_value=date.today()
             )
+
             publish_time = st.time_input(
                 "Jam tayang WIB",
                 value=datetime.strptime("09:00", "%H:%M").time()
             )
+
             jakarta = ZoneInfo("Asia/Jakarta")
+
             scheduled_local = datetime.combine(
                 publish_date,
                 publish_time
             ).replace(tzinfo=jakarta)
+
             now_local = datetime.now(jakarta)
 
             if scheduled_local <= now_local:
@@ -1003,13 +1018,16 @@ else:
         if upload_clicked:
             if video_file is None or not video_title.strip():
                 st.warning("Pilih video MP4 dan isi judul terlebih dahulu.")
+
             elif (
                 publish_mode == "Jadwalkan publikasi"
                 and publish_at is None
             ):
                 st.error("Jadwal belum valid. Pilih waktu di masa depan.")
+
             else:
                 temp_path = None
+
                 try:
                     with tempfile.NamedTemporaryFile(
                         delete=False,
@@ -1025,6 +1043,7 @@ else:
                             else privacy
                         )
                     }
+
                     if publish_mode == "Jadwalkan publikasi":
                         status["publishAt"] = publish_at
 
@@ -1049,32 +1068,30 @@ else:
                         result = upload_request.execute()
 
                     video_id = result.get("id")
+
                     st.success("Video berhasil diunggah ke YouTube.")
+
                     st.markdown(
                         f"[Buka video di YouTube]"
                         f"(https://www.youtube.com/watch?v={video_id})"
                     )
+
                     if publish_mode == "Jadwalkan publikasi":
                         st.write(
                             "Jadwal tayang WIB:",
                             scheduled_local.strftime("%d-%m-%Y %H:%M")
                         )
+
                 except Exception as exc:
                     st.error("Upload gagal: " + str(exc))
                     st.caption(
                         "Pastikan YouTube Data API v3 aktif di project Google "
                         "Cloud yang sama dengan OAuth Client."
                     )
+
                 finally:
                     if temp_path and os.path.exists(temp_path):
                         os.remove(temp_path)
-
-except Exception as exc:
-    st.error("Konfigurasi YouTube belum siap: " + str(exc))
-    st.info(
-        "Periksa Streamlit Secrets. Jangan pernah menaruh Client Secret "
-        "langsung di dalam app.py."
-    )
 
 st.divider()
 st.caption(
