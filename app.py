@@ -1,6 +1,7 @@
 import os
 import json
 import math
+import base64
 import hmac
 import hashlib
 import secrets
@@ -70,6 +71,16 @@ def verify_oauth_state(state: str, client_secret: str) -> bool:
         return False
 
 
+def make_oauth_code_verifier(state: str, client_secret: str) -> str:
+    nonce = state.rsplit(".", 1)[0]
+    verifier = hmac.new(
+        client_secret.encode("utf-8"),
+        ("oauth-pkce:" + nonce).encode("utf-8"),
+        hashlib.sha256
+    ).digest()
+    return base64.urlsafe_b64encode(verifier).rstrip(b"=").decode("ascii")
+
+
 def get_youtube_config():
     required = ("client_id", "client_secret", "redirect_uri")
     if "youtube" not in st.secrets:
@@ -136,6 +147,9 @@ def process_oauth_callback(client_config, client_secret, redirect_uri):
             client_config,
             scopes=SCOPES,
             redirect_uri=redirect_uri
+        )
+        flow.code_verifier = make_oauth_code_verifier(
+            str(returned_state), client_secret
         )
         flow.fetch_token(code=str(code))
 
@@ -904,6 +918,9 @@ try:
                 scopes=SCOPES,
                 state=oauth_state,
                 redirect_uri=redirect_uri
+            )
+            flow.code_verifier = make_oauth_code_verifier(
+                oauth_state, client_secret
             )
             authorization_url, _ = flow.authorization_url(
                 access_type="offline",
