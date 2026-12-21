@@ -1,91 +1,47 @@
-"""Process one due AutoPilot V2 queue item with OpenAI and Gemini.
+"""Process one due AutoPilot V2 queue item using the Smart Multi-AI Router.
 
-This first worker stage generates and stores a reviewed-ready content package.
-It deliberately does not render or publish videos.
+OpenAI and Gemini are preferred. Optional providers are used automatically
+when configured and when earlier providers fail. This worker generates content
+for review; it does not render or publish videos.
 """
 import json
-import os
 from datetime import datetime, timezone
 
-import requests
 from supabase import create_client
+
+from multi_ai_router import generate_json
 
 
 def required_env(name: str) -> str:
+    import os
     value = os.environ.get(name, "").strip()
     if not value:
         raise SystemExit(f"Missing required GitHub Actions secret: {name}")
     return value
 
 
-def ask_openai(api_key: str, model: str, prompt: str) -> dict:
-    response = requests.post(
-        "https://api.openai.com/v1/chat/completions",
-        headers={"Authorization": f"Bearer {api_key}"},
-        json={
-            "model": model,
-            "temperature": 0.7,
-            "response_format": {"type": "json_object"},
-            "messages": [
-                {"role": "system", "content": (
-                    "Buat konten edukasi anak berbahasa Indonesia yang orisinal, "
-                    "aman, sesuai usia, dan faktual. Kembalikan JSON valid."
-                )},
-                {"role": "user", "content": prompt},
-            ],
-        },
-        timeout=120,
-    )
-    if not response.ok:
-        detail = response.text[:500]
-        if response.status_code == 401:
-            raise RuntimeError(
-                "OpenAI returned 401 Unauthorized. Check that GitHub Actions "
-                "secret OPENAI_API_KEY contains a valid, active OpenAI API key. "
-                "Create a fresh key if needed and replace the secret. "
-                "Provider detail: " + detail
-            )
-        raise RuntimeError(
-            f"OpenAI API ({response.status_code}): " + detail
-        )
-    content = response.json()["choices"][0]["message"]["content"]
-    return json.loads(content)
-
-
-def ask_gemini(api_key: str, model: str, prompt: str) -> dict:
-    url = (
-        "https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{model}:generateContent"
-    )
-    response = requests.post(
-        url,
-        params={"key": api_key},
-        json={
-            "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {
-                "temperature": 0.7,
-                "responseMimeType": "application/json",
-            },
-        },
-        timeout=120,
-    )
-    response.raise_for_status()
-    text = response.json()["candidates"][0]["content"]["parts"][0]["text"]
-    return json.loads(text)
-
-
 def main() -> None:
+    import os
+
     supabase = create_client(
         required_env("SUPABASE_URL"),
         required_env("SUPABASE_SERVICE_ROLE_KEY"),
     )
-    openai_key = required_env("OPENAI_API_KEY")
-    gemini_key = required_env("GEMINI_API_KEY")
-    # GitHub Actions may define these variables as empty strings; treat blank as unset.
-    openai_model = (os.environ.get("OPENAI_MODEL") or "").strip() or "gpt-4.1-mini"
-    gemini_model = (os.environ.get("GEMINI_MODEL") or "").strip() or "gemini-2.5-flash"
-    print(f"Using OpenAI model: {openai_model}")
-    print(f"Using Gemini model: {gemini_model}")
+
+    configured = [
+        name for name, env in (
+            ("OpenAI", "OPENAI_API_KEY"),
+            ("Gemini", "GEMINI_API_KEY"),
+            ("Claude", "ANTHROPIC_API_KEY"),
+            ("DeepSeek", "DEEPSEEK_API_KEY"),
+            ("Groq", "GROQ_API_KEY"),
+            ("OpenRouter", "OPENROUTER_API_KEY"),
+        )
+        if os.environ.get(env, "").strip()
+    ]
+    if not configured:
+        raise SystemExit("Configure at least one AI provider API key in GitHub Actions secrets.")
+    print("Configured AI providers: " + ", ".join(configured))
 
     now = datetime.now(timezone.utc).isoformat()
     result = (
@@ -145,26 +101,9 @@ storyboard berupa array objek dengan kunci "visual", "narasi",
 pengumpulan data anak, atau tautan eksternal.
 """
     try:
-        openai_result = ask_openai(openai_key, openai_model, prompt)
-        gemini_result = ask_gemini(gemini_key, gemini_model, prompt)
-
-        synthesis_prompt = (
-            "Gabungkan dua draf berikut menjadi satu paket konten terbaik. "
-            "Utamakan fakta yang aman dan sesuai usia. Kembalikan hanya JSON "
-            "dengan title, description, tags, script, storyboard. "
-            "Storyboard harus berupa array berisi visual, narasi, durasi_detik.\n"
-            + json.dumps(
-                {"openai": openai_result, "gemini": gemini_result},
-                ensure_ascii=False,
-            )
+        final_content, provider, fallback_errors = generate_json(
+            prompt, preferred=("openai", "gemini", "claude", "deepseek", "groq", "openrouter")
         )
-        try:
-            final_content = ask_openai(
-                openai_key, openai_model, synthesis_prompt
-            )
-        except Exception:
-            # The OpenAI draft remains usable if only synthesis fails.
-            final_content = openai_result
 
         title = str(final_content.get("title") or "").strip()
         script = str(final_content.get("script") or "").strip()
@@ -174,7 +113,9 @@ pengumpulan data anak, atau tautan eksternal.
         final_content["title"] = title[:100]
         final_content["script"] = script
         final_content["storyboard"] = storyboard[:12]
-        final_content["ai_agents"] = ["OpenAI", "Google Gemini"]
+        final_content["ai_provider"] = provider
+        final_content["ai_agents"] = [provider]
+        final_content["ai_fallback_errors"] = fallback_errors
         final_content["approved"] = False
         final_content["created_at"] = now
 
@@ -191,6 +132,9 @@ pengumpulan data anak, atau tautan eksternal.
             .execute()
         )
         print(f"Generated content saved for job {job_id}: {title}")
+        print(f"AI provider used: {provider}")
+        if fallback_errors:
+            print("Fallback history: " + " | ".join(fallback_errors))
     except Exception as exc:
         message = f"{type(exc).__name__}: {str(exc)}"[:1500]
         (
