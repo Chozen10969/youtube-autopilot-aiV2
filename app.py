@@ -748,7 +748,7 @@ with tab5:
     st.subheader("🤖 Produksi konten dengan Smart Multi-AI")
     st.caption(
         "Router memilih AI utama dan berpindah otomatis ke AI cadangan jika diperlukan. "
-        "menyatukan hasil menjadi satu proyek untuk diperiksa."
+        "Hasilnya menjadi satu proyek untuk diperiksa."
     )
     ai_topic = st.selectbox("Topik AI Agent", TOPICS, key="agent_topic")
     ai_duration = st.selectbox(
@@ -805,7 +805,7 @@ with tab4:
 
 **Catatan**
 - Proyek masih tersimpan di sesi browser. Unduh cadangan JSON secara berkala.
-- Generator lokal memakai template; tab AI Multi-Agent menggunakan OpenAI dan Gemini.
+- Tab AI Multi-Agent menggunakan Smart Multi-AI: OpenAI dan Gemini diprioritaskan, sedangkan Claude, DeepSeek, Groq, dan OpenRouter menjadi cadangan opsional.
 - Render saat ini masih berupa slide sederhana, belum merender karakter 3D atau audio.
 - AI Agent membuat storyboard/deskripsi visual; belum menghasilkan aset animasi 3D secara langsung.
 - Tandai video sebagai “Dibuat untuk Anak-anak” jika memang ditujukan untuk anak.
