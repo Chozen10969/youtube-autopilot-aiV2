@@ -100,6 +100,7 @@ def main() -> None:
         })
         .eq("id", job_id)
         .eq("status", "queued")
+        .select("id")
         .execute()
     )
     if not claimed.data:
