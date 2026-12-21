@@ -81,8 +81,11 @@ def main() -> None:
     )
     openai_key = required_env("OPENAI_API_KEY")
     gemini_key = required_env("GEMINI_API_KEY")
-    openai_model = os.environ.get("OPENAI_MODEL", "gpt-4.1-mini")
-    gemini_model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+    # GitHub Actions may define these variables as empty strings; treat blank as unset.
+    openai_model = (os.environ.get("OPENAI_MODEL") or "").strip() or "gpt-4.1-mini"
+    gemini_model = (os.environ.get("GEMINI_MODEL") or "").strip() or "gemini-2.5-flash"
+    print(f"Using OpenAI model: {openai_model}")
+    print(f"Using Gemini model: {gemini_model}")
 
     now = datetime.now(timezone.utc).isoformat()
     result = (
