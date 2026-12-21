@@ -896,34 +896,41 @@ try:
 
     youtube = get_youtube_service()
 
-    if youtube is None:
-        st.info("Akun YouTube belum terhubung pada sesi browser ini.")
-        if st.button(
-            "🔐 Hubungkan Google",
-            type="primary",
+
+if youtube is None:
+    st.info("Akun YouTube belum terhubung pada sesi browser ini.")
+
+    if st.button(
+        "🔐 Hubungkan Google",
+        type="primary",
+        use_container_width=True
+    ):
+        oauth_state = make_oauth_state(client_secret)
+
+        # OAuth tanpa PKCE agar sesuai dengan callback
+        flow = Flow.from_client_config(
+            client_config,
+            scopes=SCOPES,
+            state=oauth_state,
+            redirect_uri=redirect_uri,
+            autogenerate_code_verifier=False
+        )
+
+        authorization_url, _ = flow.authorization_url(
+            access_type="offline",
+            prompt="consent",
+            include_granted_scopes="true"
+        )
+
+        st.link_button(
+            "Lanjutkan ke halaman izin Google",
+            authorization_url,
             use_container_width=True
-        ):
-            oauth_state = make_oauth_state(client_secret)
-            code_verifier = secrets.token_urlsafe(64)
-            st.session_state["yt_oauth_code_verifier"] = code_verifier
-            flow = Flow.from_client_config(
-                client_config,
-                scopes=SCOPES,
-                state=oauth_state,
-                code_verifier=code_verifier,
-                redirect_uri=redirect_uri
-            )
-            authorization_url, _ = flow.authorization_url(
-                access_type="offline",
-                prompt="consent",
-                include_granted_scopes="true"
-            )
-            # Buka URL otorisasi melalui link yang bisa ditekan.
-            st.link_button(
-                "Lanjutkan ke halaman izin Google",
-                authorization_url,
-                use_container_width=True
-            )
+        )
+
+else:
+    st.success("YouTube sudah terhubung pada sesi ini.")
+
     else:
         st.success("YouTube sudah terhubung pada sesi ini.")
         if st.button("Putuskan koneksi pada sesi ini"):
