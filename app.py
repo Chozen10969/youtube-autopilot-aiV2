@@ -314,7 +314,8 @@ Jangan sertakan markdown atau teks di luar JSON.
 """
     result, provider, fallback_errors = generate_json(
         prompt,
-        preferred=("openai", "gemini", "claude", "deepseek", "groq", "openrouter"),
+        task="creative",
+        required_keys=("title", "script", "storyboard"),
         timeout=90,
     )
     project = normalize_ai_project(result, topic, channel, style, duration, age)
