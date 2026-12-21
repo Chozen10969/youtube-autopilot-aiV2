@@ -187,7 +187,7 @@ def get_youtube_service():
 
 # ============================================================
 # ============================================================
-# SMART MULTI-AI ROUTER: OPENAI + GEMINI + OPTIONAL FALLBACKS
+# GEMINI-FIRST MULTI-AI ROUTER: GEMINI → OPENROUTER → GROQ
 # ============================================================
 from multi_ai_router import generate_json
 
@@ -195,12 +195,9 @@ from multi_ai_router import generate_json
 def get_ai_config():
     cfg = st.secrets.get("ai", {})
     providers = {
-        "openai": ("openai_api_key", "openai_model", "gpt-4.1-mini"),
         "gemini": ("gemini_api_key", "gemini_model", "gemini-2.5-flash"),
-        "claude": ("anthropic_api_key", "claude_model", "claude-3-5-haiku-latest"),
-        "deepseek": ("deepseek_api_key", "deepseek_model", "deepseek-chat"),
-        "groq": ("groq_api_key", "groq_model", "llama-3.3-70b-versatile"),
-        "openrouter": ("openrouter_api_key", "openrouter_model", "openai/gpt-4.1-mini"),
+        "openrouter": ("openrouter_api_key", "openrouter_model", "openrouter/free"),
+        "groq": ("groq_api_key", "groq_model", "openai/gpt-oss-20b"),
     }
     result = {}
     for provider, (key_name, model_name, default_model) in providers.items():
@@ -259,20 +256,14 @@ def run_youtube_multi_agent(topic, channel, style, duration, age):
 
     cfg = get_ai_config()
     env_names = {
-        "openai": "OPENAI_API_KEY",
         "gemini": "GEMINI_API_KEY",
-        "claude": "ANTHROPIC_API_KEY",
-        "deepseek": "DEEPSEEK_API_KEY",
-        "groq": "GROQ_API_KEY",
         "openrouter": "OPENROUTER_API_KEY",
+        "groq": "GROQ_API_KEY",
     }
     model_env_names = {
-        "openai": "OPENAI_MODEL",
         "gemini": "GEMINI_MODEL",
-        "claude": "CLAUDE_MODEL",
-        "deepseek": "DEEPSEEK_MODEL",
-        "groq": "GROQ_MODEL",
         "openrouter": "OPENROUTER_MODEL",
+        "groq": "GROQ_MODEL",
     }
     for provider, env_name in env_names.items():
         key = cfg[f"{provider}_api_key"]
@@ -784,13 +775,10 @@ with tab5:
     with st.expander("Status konfigurasi API"):
         ai_cfg = get_ai_config()
         st.write({
-            "OpenAI tersedia": bool(ai_cfg["openai_api_key"]),
             "Gemini tersedia": bool(ai_cfg["gemini_api_key"]),
-            "Claude tersedia": bool(ai_cfg["claude_api_key"]),
-            "DeepSeek tersedia": bool(ai_cfg["deepseek_api_key"]),
-            "Groq tersedia": bool(ai_cfg["groq_api_key"]),
             "OpenRouter tersedia": bool(ai_cfg["openrouter_api_key"]),
-            "Urutan utama": "OpenAI → Gemini → Claude → DeepSeek → Groq → OpenRouter",
+            "Groq tersedia": bool(ai_cfg["groq_api_key"]),
+            "Urutan utama": "Gemini → OpenRouter → Groq",
         })
 
 
@@ -806,7 +794,7 @@ with tab4:
 
 **Catatan**
 - Proyek masih tersimpan di sesi browser. Unduh cadangan JSON secara berkala.
-- Tab AI Multi-Agent menggunakan Smart Multi-AI: OpenAI dan Gemini diprioritaskan, sedangkan Claude, DeepSeek, Groq, dan OpenRouter menjadi cadangan opsional.
+- Tab AI Multi-Agent menggunakan urutan Gemini → OpenRouter → Groq. OpenAI API tidak diperlukan.
 - Render saat ini masih berupa slide sederhana, belum merender karakter 3D atau audio.
 - AI Agent membuat storyboard/deskripsi visual; belum menghasilkan aset animasi 3D secara langsung.
 - Tandai video sebagai “Dibuat untuk Anak-anak” jika memang ditujukan untuk anak.
