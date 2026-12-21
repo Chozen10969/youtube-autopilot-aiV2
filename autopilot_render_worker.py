@@ -93,7 +93,60 @@ def make_scene_image(title, visual, narration, scene_no, total, output_path):
             last_error = exc
             if attempt < 2:
                 time.sleep(12 * (attempt + 1))
-    raise RuntimeError(f"3D cartoon image generation failed: {last_error}")
+    # Payment-safe fallback: draw an original cartoon locally if the image API is unavailable.
+    make_local_cartoon(title, visual, narration, scene_no, total, output_path)
+
+
+def make_local_cartoon(title, visual, narration, scene_no, total, output_path):
+    """Create a colorful faux-3D cartoon locally without external image services."""
+    image = Image.new("RGB", (WIDTH, HEIGHT), (105, 190, 245))
+    px = image.load()
+    for y in range(HEIGHT):
+        t = y / HEIGHT
+        color = (int(75 + 90*t), int(175 + 45*t), int(245 - 65*t))
+        for x in range(WIDTH):
+            px[x, y] = color
+    draw = ImageDraw.Draw(image, "RGBA")
+    for cx, cy, scale in [(120, 180, 1.0), (540, 250, .8), (390, 115, .65)]:
+        r = int(48*scale)
+        for ox, oy, rr in [(-r, 8, r), (0, -r//3, int(r*1.2)), (r, 10, r)]:
+            draw.ellipse((cx+ox-rr, cy+oy-rr, cx+ox+rr, cy+oy+rr), fill=(255,255,255,210))
+    draw.ellipse((-180, 760, 470, 1330), fill=(65, 190, 112, 255))
+    draw.ellipse((260, 730, 900, 1320), fill=(38, 155, 92, 255))
+    draw.ellipse((80, 900, 650, 1450), fill=(125, 215, 105, 255))
+    for bx in (55, 640):
+        draw.rounded_rectangle((bx, 360, bx+18, 1080), radius=9, fill=(40,145,65,255), outline=(20,105,45,255), width=4)
+        for by in range(430, 1050, 115):
+            draw.line((bx, by, bx+18, by), fill=(165,220,95,255), width=5)
+            draw.ellipse((bx-35,by-45,bx+8,by-15), fill=(55,170,75,255))
+            draw.ellipse((bx+12,by-62,bx+65,by-30), fill=(70,185,80,255))
+    draw.ellipse((190, 615, 555, 1080), fill=(0,0,0,55))
+    draw.ellipse((220, 620, 510, 1030), fill=(247,247,242,255), outline=(35,45,48,255), width=10)
+    draw.ellipse((185, 760, 310, 990), fill=(25,30,34,255))
+    draw.ellipse((420, 760, 545, 990), fill=(25,30,34,255))
+    draw.ellipse((235, 385, 495, 690), fill=(248,248,242,255), outline=(35,45,48,255), width=10)
+    draw.ellipse((215, 365, 305, 465), fill=(25,30,34,255))
+    draw.ellipse((425, 365, 515, 465), fill=(25,30,34,255))
+    draw.ellipse((265, 470, 345, 575), fill=(25,30,34,255))
+    draw.ellipse((385, 470, 465, 575), fill=(25,30,34,255))
+    draw.ellipse((292, 495, 319, 535), fill=(255,255,255,255))
+    draw.ellipse((397, 495, 424, 535), fill=(255,255,255,255))
+    draw.ellipse((345, 565, 385, 595), fill=(25,25,25,255))
+    draw.arc((330, 570, 400, 635), 10, 170, fill=(45,35,35,255), width=7)
+    draw.ellipse((260, 575, 300, 605), fill=(255,150,155,170))
+    draw.ellipse((420, 575, 460, 605), fill=(255,150,155,170))
+    draw.rounded_rectangle((420, 825, 585, 875), radius=22, fill=(65,155,55,255), outline=(30,95,35,255), width=5)
+    draw.line((455, 835, 455, 865), fill=(175,220,110,255), width=5)
+    draw.rounded_rectangle((25, 28, 220, 82), radius=24, fill=(255,255,255,210))
+    draw.text((45, 40), f"ADEGAN {scene_no}/{total}", font=get_font(22, True), fill=(35,75,70,255))
+    draw.rounded_rectangle((24, HEIGHT-205, WIDTH-24, HEIGHT-22), radius=28, fill=(12,35,48,205))
+    font = get_font(27, True)
+    y = HEIGHT-180
+    for line in textwrap.wrap(narration.strip(), width=39)[:3]:
+        box = draw.textbbox((0,0), line, font=font)
+        draw.text(((WIDTH-(box[2]-box[0]))//2, y), line, font=font, fill=(255,255,255,255), stroke_width=1, stroke_fill=(0,0,0,255))
+        y += 39
+    image.save(output_path, format="JPEG", quality=92)
 
 
 async def synthesize(text, output_path):
@@ -179,7 +232,7 @@ def render_job(job, supabase):
             "height": HEIGHT,
             "voice": VOICE,
             "voice_style": "energetic male, brighter pitch",
-            "visual_style": "3D cartoon generated per scene",
+            "visual_style": "3D cartoon API with local illustrated fallback",
             "audio": "edge-tts",
             "format": "video/mp4",
             "approved_for_publishing": bool(content.get("approved", False)),
