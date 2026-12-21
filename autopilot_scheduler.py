@@ -40,7 +40,7 @@ def main() -> None:
     now_local = datetime.now(JAKARTA)
     day = now_local.date()
     channel = os.environ.get("AUTOPILOT_CHANNEL", "Dunia Ceria Anak").strip()
-    duration = int(os.environ.get("AUTOPILOT_DURATION_SECONDS", "60"))
+    duration = int(os.environ.get("AUTOPILOT_DURATION_SECONDS") or "60")
     age = os.environ.get("AUTOPILOT_TARGET_AGE", "4–6 tahun").strip()
     style = os.environ.get("AUTOPILOT_VISUAL_STYLE", "Kartun warna-warni").strip()
 
