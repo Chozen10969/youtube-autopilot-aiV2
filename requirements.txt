@@ -7,3 +7,4 @@ google-auth-oauthlib>=1.2
 supabase
 edge-tts>=7.0
 imageio-ffmpeg>=0.4.9
+requests
