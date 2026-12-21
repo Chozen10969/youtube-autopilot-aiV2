@@ -108,6 +108,7 @@ def process_oauth_callback(client_config, client_secret, redirect_uri):
     oauth_error = st.query_params.get("error")
 
     if oauth_error:
+        st.session_state.pop("yt_oauth_code_verifier", None)
         st.error(
             "Google membatalkan proses izin: "
             + str(oauth_error)
@@ -121,8 +122,18 @@ def process_oauth_callback(client_config, client_secret, redirect_uri):
     if not returned_state or not verify_oauth_state(
         str(returned_state), client_secret
     ):
+        st.session_state.pop("yt_oauth_code_verifier", None)
         st.error(
             "Validasi keamanan login gagal. Mulai login baru dari tombol "
+            "Hubungkan Google."
+        )
+        st.query_params.clear()
+        return
+
+    code_verifier = st.session_state.pop("yt_oauth_code_verifier", None)
+    if not code_verifier:
+        st.error(
+            "Sesi login Google sudah berakhir. Mulai login baru dari tombol "
             "Hubungkan Google."
         )
         st.query_params.clear()
@@ -135,6 +146,7 @@ def process_oauth_callback(client_config, client_secret, redirect_uri):
         flow = Flow.from_client_config(
             client_config,
             scopes=SCOPES,
+            code_verifier=code_verifier,
             redirect_uri=redirect_uri
         )
         flow.fetch_token(code=str(code))
@@ -145,6 +157,7 @@ def process_oauth_callback(client_config, client_secret, redirect_uri):
         st.success("Login Google berhasil. Kredensial aktif pada sesi ini.")
         st.rerun()
     except Exception as exc:
+        st.query_params.clear()
         st.error("Gagal menyelesaikan login Google: " + str(exc))
         st.caption(
             "Periksa Client ID, Client Secret, jenis OAuth Web application, "
@@ -899,10 +912,13 @@ try:
             use_container_width=True
         ):
             oauth_state = make_oauth_state(client_secret)
+            code_verifier = secrets.token_urlsafe(64)
+            st.session_state["yt_oauth_code_verifier"] = code_verifier
             flow = Flow.from_client_config(
                 client_config,
                 scopes=SCOPES,
                 state=oauth_state,
+                code_verifier=code_verifier,
                 redirect_uri=redirect_uri
             )
             authorization_url, _ = flow.authorization_url(
