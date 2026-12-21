@@ -1,6 +1,8 @@
 """Gemini-first AI router with OpenRouter and Groq fallbacks."""
-import json, os, re
+import json
+import os
 from typing import Any
+
 import requests
 
 PROVIDER_ORDER = ("gemini", "openrouter", "groq")
@@ -22,9 +24,10 @@ def configured_providers() -> list[str]:
 
 def _extract_json(raw: str) -> dict[str, Any]:
     text = str(raw).strip()
-    fence = chr(96) * 3
-    text = re.sub(r"^\\s*" + re.escape(fence) + r"(?:json)?\\s*", "", text, flags=re.I)
-    text = re.sub(r"\\s*" + re.escape(fence) + r"\\s*$", "", text)
+    if text.startswith("```"):
+        text = text.split("\n", 1)[-1]
+    if text.endswith("```"):
+        text = text[:-3].strip()
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end <= start:
         raise ValueError("Provider response did not contain a JSON object.")
@@ -39,59 +42,100 @@ def _model(provider: str) -> str:
 
 
 def _chat_completion(provider: str, prompt: str, timeout: int) -> dict[str, Any]:
-    key, model = os.getenv(ENV_KEYS[provider], "").strip(), _model(provider)
-    system = ("You are a professional YouTube children's educational content agent. "
-              "Return one valid JSON object only. Content must be original, safe, "
-              "age-appropriate and factually careful.")
+    key = os.getenv(ENV_KEYS[provider], "").strip()
+    model = _model(provider)
+    system = (
+        "You are a professional YouTube children's educational content agent. "
+        "Return one valid JSON object only. Content must be original, safe, "
+        "age-appropriate and factually careful."
+    )
     if provider == "gemini":
-        url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent"
-        response = requests.post(url, params={"key": key}, json={
-            "contents": [{"parts": [{"text": system + "\\n\\n" + prompt}]}],
-            "generationConfig": {"temperature": 0.7, "responseMimeType": "application/json"},
-        }, timeout=timeout)
+        url = (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            + model + ":generateContent"
+        )
+        response = requests.post(
+            url,
+            params={"key": key},
+            json={
+                "contents": [{"parts": [{"text": system + "\n\n" + prompt}]}],
+                "generationConfig": {
+                    "temperature": 0.7,
+                    "responseMimeType": "application/json",
+                },
+            },
+            timeout=timeout,
+        )
         if not response.ok:
             raise RuntimeError(f"Gemini API ({response.status_code}): {response.text[:500]}")
         parts = response.json()["candidates"][0]["content"]["parts"]
-        return _extract_json("".join(p.get("text", "") for p in parts))
+        return _extract_json("".join(part.get("text", "") for part in parts))
 
-    endpoint = ("https://openrouter.ai/api/v1/chat/completions"
-                if provider == "openrouter"
-                else "https://api.groq.com/openai/v1/chat/completions")
-    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    endpoint = (
+        "https://openrouter.ai/api/v1/chat/completions"
+        if provider == "openrouter"
+        else "https://api.groq.com/openai/v1/chat/completions"
+    )
+    headers = {
+        "Authorization": f"Bearer {key}",
+        "Content-Type": "application/json",
+    }
     if provider == "openrouter":
         headers["HTTP-Referer"] = "https://youtube-autopilot-aiv2.streamlit.app"
         headers["X-Title"] = "YouTube AutoPilot AI V2"
-    response = requests.post(endpoint, headers=headers, json={
-        "model": model, "temperature": 0.7,
-        "response_format": {"type": "json_object"},
-        "messages": [{"role": "system", "content": system},
-                     {"role": "user", "content": prompt}],
-    }, timeout=timeout)
+
+    response = requests.post(
+        endpoint,
+        headers=headers,
+        json={
+            "model": model,
+            "temperature": 0.7,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": prompt},
+            ],
+        },
+        timeout=timeout,
+    )
     if not response.ok:
         raise RuntimeError(f"{provider.title()} API ({response.status_code}): {response.text[:500]}")
     return _extract_json(response.json()["choices"][0]["message"]["content"])
 
 
-def generate_json(prompt: str, *, task: str = "general",
-                  preferred: tuple[str, ...] | None = None,
-                  required_keys: tuple[str, ...] = (),
-                  timeout: int = 120) -> tuple[dict[str, Any], str, list[str]]:
+def generate_json(
+    prompt: str,
+    *,
+    task: str = "general",
+    preferred: tuple[str, ...] | None = None,
+    required_keys: tuple[str, ...] = (),
+    timeout: int = 120,
+) -> tuple[dict[str, Any], str, list[str]]:
     available = configured_providers()
     order = [p for p in (preferred or PROVIDER_ORDER) if p in available]
     order.extend(p for p in available if p not in order)
     if not order:
-        raise RuntimeError("Add GEMINI_API_KEY, OPENROUTER_API_KEY, or GROQ_API_KEY.")
+        raise RuntimeError(
+            "Add GEMINI_API_KEY, OPENROUTER_API_KEY, or GROQ_API_KEY."
+        )
+
     errors = []
     for provider in order:
         try:
             result = _chat_completion(provider, prompt, timeout)
-            missing = [k for k in required_keys if k not in result or result[k] in (None, "", [])]
+            missing = [
+                key for key in required_keys
+                if key not in result or result[key] in (None, "", [])
+            ]
             if missing:
-                raise ValueError("JSON response missing required fields: " + ", ".join(missing))
+                raise ValueError(
+                    "JSON response missing required fields: " + ", ".join(missing)
+                )
             print(f"AI router selected provider: {provider} ({_model(provider)})")
             return result, provider, errors
         except Exception as exc:
             message = f"{provider}: {type(exc).__name__}: {str(exc)[:350]}"
             errors.append(message)
             print("AI provider failed; trying fallback. " + message)
+
     raise RuntimeError("All configured AI providers failed. " + " | ".join(errors))
