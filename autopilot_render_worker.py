@@ -4,6 +4,10 @@ import os
 import subprocess
 import tempfile
 import textwrap
+import time
+import io
+from urllib.parse import quote
+from urllib.request import Request, urlopen
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -13,7 +17,8 @@ from PIL import Image, ImageDraw, ImageFont
 from supabase import create_client
 
 BUCKET = os.getenv("AUTOPILOT_VIDEO_BUCKET", "autopilot-videos")
-VOICE = os.getenv("AUTOPILOT_TTS_VOICE", "id-ID-GadisNeural")
+VOICE = os.getenv("AUTOPILOT_TTS_VOICE", "id-ID-ArdiNeural")
+POLLINATIONS_API_KEY = os.getenv("POLLINATIONS_API_KEY", "").strip()
 WIDTH, HEIGHT, FPS = 720, 1280, 24
 
 
@@ -35,46 +40,64 @@ def get_font(size, bold=False):
     return ImageFont.load_default()
 
 
-def make_scene_image(title, narration, scene_no, total, output_path):
-    palette = [(30, 75, 130), (132, 70, 130), (25, 115, 105),
-               (165, 100, 35), (55, 90, 145), (110, 80, 55)]
-    bg = palette[(scene_no - 1) % len(palette)]
-    image = Image.new("RGB", (WIDTH, HEIGHT), bg)
-    draw = ImageDraw.Draw(image)
+def make_scene_image(title, visual, narration, scene_no, total, output_path):
+    """Generate one scene-specific 3D cartoon image and add a readable subtitle."""
+    prompt = (
+        "Vertical 9:16 high quality 3D animated family film still, adorable expressive "
+        "characters, colorful cinematic lighting, detailed environment, polished 3D "
+        "render, child-friendly educational animation. Scene: " + visual[:700] +
+        ". Main subject centered, no words, no letters, no watermark."
+    )
+    headers = {"User-Agent": "YouTubeAutoPilotAI/2.0"}
+    if POLLINATIONS_API_KEY:
+        url = "https://gen.pollinations.ai/image/" + quote(prompt, safe="")
+        url += "?model=black-forest-labs/flux.1-schnell&width=768&height=1365&seed=" + str(4100 + scene_no)
+        headers["Authorization"] = "Bearer " + POLLINATIONS_API_KEY
+    else:
+        # Legacy free endpoint is rate-limited; space scene requests accordingly.
+        url = "https://image.pollinations.ai/prompt/" + quote(prompt, safe="")
+        url += "?width=768&height=1365&seed=" + str(4100 + scene_no) + "&nologo=true&safe=true"
 
-    # Decorative circles and a clean, high-contrast caption panel.
-    for i in range(13):
-        x = (i * 83 + 37) % WIDTH
-        y = (i * 137 + 60) % HEIGHT
-        r = 14 + (i % 4) * 7
-        draw.ellipse((x-r, y-r, x+r, y+r), fill=(245, 235, 190))
-
-    title_font = get_font(34, True)
-    body_font = get_font(42, True)
-    meta_font = get_font(23, False)
-    draw.rounded_rectangle((38, 210, WIDTH-38, 1010), radius=38, fill=(255, 255, 255))
-    draw.text((55, 75), title[:48], font=title_font, fill=(255, 255, 255))
-    draw.text((55, 115), f"Adegan {scene_no}/{total}", font=meta_font, fill=(240, 240, 240))
-
-    wrapped = textwrap.wrap(narration.strip(), width=23) or [" "]
-    lines = []
-    for line in wrapped:
-        lines.extend(textwrap.wrap(line, width=23) or [""])
-    line_height = 62
-    total_h = len(lines) * line_height
-    y = max(300, (HEIGHT - total_h) // 2)
-    for line in lines[:10]:
-        box = draw.textbbox((0, 0), line, font=body_font)
-        x = (WIDTH - (box[2] - box[0])) // 2
-        draw.text((x, y), line, font=body_font, fill=(25, 40, 65))
-        y += line_height
-
-    draw.text((55, 1165), "Belajar sambil bermain", font=meta_font, fill=(255, 255, 255))
-    image.save(output_path, format="PNG")
+    request = Request(url, headers=headers)
+    last_error = None
+    for attempt in range(3):
+        try:
+            if not POLLINATIONS_API_KEY and scene_no > 1:
+                time.sleep(46)
+            with urlopen(request, timeout=180) as response:
+                data = response.read()
+            artwork = Image.open(io.BytesIO(data)).convert("RGB")
+            ratio = WIDTH / HEIGHT
+            if artwork.width / artwork.height > ratio:
+                new_width = int(artwork.height * ratio)
+                left = (artwork.width - new_width) // 2
+                artwork = artwork.crop((left, 0, left + new_width, artwork.height))
+            else:
+                new_height = int(artwork.width / ratio)
+                top = (artwork.height - new_height) // 2
+                artwork = artwork.crop((0, top, artwork.width, top + new_height))
+            image = artwork.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS).convert("RGBA")
+            overlay = Image.new("RGBA", (WIDTH, 190), (0, 0, 0, 150))
+            image.alpha_composite(overlay, (0, HEIGHT - 190))
+            draw = ImageDraw.Draw(image)
+            font = get_font(29, True)
+            y = HEIGHT - 168
+            for line in textwrap.wrap(narration.strip(), width=39)[:3]:
+                box = draw.textbbox((0, 0), line, font=font)
+                x = (WIDTH - (box[2] - box[0])) // 2
+                draw.text((x, y), line, font=font, fill="white", stroke_width=1, stroke_fill="black")
+                y += 42
+            image.convert("RGB").save(output_path, format="JPEG", quality=92)
+            return
+        except Exception as exc:
+            last_error = exc
+            if attempt < 2:
+                time.sleep(12 * (attempt + 1))
+    raise RuntimeError(f"3D cartoon image generation failed: {last_error}")
 
 
 async def synthesize(text, output_path):
-    communicate = edge_tts.Communicate(text=text, voice=VOICE, rate="+0%", volume="+0%")
+    communicate = edge_tts.Communicate(text=text, voice=VOICE, rate="+8%", pitch="+15Hz", volume="+0%")
     await communicate.save(str(output_path))
 
 
@@ -102,7 +125,7 @@ def render_job(job, supabase):
             image_path = work / f"scene_{index:02d}.png"
             audio_path = work / f"scene_{index:02d}.mp3"
             video_path = work / f"scene_{index:02d}.mp4"
-            make_scene_image(title, narration, index, len(scenes), image_path)
+            make_scene_image(title, str(scene.get("visual") or narration), narration, index, len(scenes), image_path)
             asyncio.run(synthesize(narration, audio_path))
             run_ffmpeg([
                 "-loop", "1", "-framerate", str(FPS), "-i", str(image_path),
@@ -155,6 +178,8 @@ def render_job(job, supabase):
             "width": WIDTH,
             "height": HEIGHT,
             "voice": VOICE,
+            "voice_style": "energetic male, brighter pitch",
+            "visual_style": "3D cartoon generated per scene",
             "audio": "edge-tts",
             "format": "video/mp4",
             "approved_for_publishing": bool(content.get("approved", False)),
@@ -200,7 +225,7 @@ def main():
         print(f"Rendered vertical MP4 saved for job {job_id}.")
         print(f"Supabase Storage: {BUCKET}/{render_metadata['storage_path']}")
         print(f"TTS voice: {VOICE}")
-        print("Publishing remains disabled; this is a draft render.")
+        print("3D cartoon visuals and energetic Indonesian TTS rendered successfully.")
     except Exception as exc:
         supabase.table("autopilot_jobs").update({
             "status": "failed",

@@ -32,5 +32,6 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           AUTOPILOT_VIDEO_BUCKET: autopilot-videos
-          AUTOPILOT_TTS_VOICE: id-ID-GadisNeural
+          AUTOPILOT_TTS_VOICE: id-ID-ArdiNeural
+          POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
         run: python autopilot_render_worker.py
