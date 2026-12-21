@@ -244,7 +244,8 @@ def normalize_ai_project(data, topic, channel, style, duration, age):
         "style": style,
         "script": script,
         "lyric": str(data.get("lyric", "")),
-        "storyboard": storyboard,        "status": "Menunggu persetujuan",
+        "storyboard": storyboard,
+        "status": "Menunggu persetujuan",
         "approved": False,
         "created": date.today().isoformat(),
     }
@@ -487,7 +488,8 @@ with tab1:
             for index, topic in enumerate(chosen[:target]):
                 st.session_state.projects.insert(
                     0,
-                    make_content(                        topic, channel, style, duration, age, index
+                    make_content(
+                        topic, channel, style, duration, age, index
                     )
                 )
             st.success("Konsep konten berhasil dibuat.")
@@ -736,7 +738,8 @@ with tab3:
 
 with tab5:
     st.subheader("🤖 Produksi konten dengan Smart Multi-AI")
-    st.caption(        "Router memilih AI utama dan berpindah otomatis ke AI cadangan jika diperlukan. "
+    st.caption(
+        "Router memilih AI utama dan berpindah otomatis ke AI cadangan jika diperlukan. "
         "Hasilnya menjadi satu proyek untuk diperiksa."
     )
     ai_topic = st.selectbox("Topik AI Agent", TOPICS, key="agent_topic")
@@ -983,6 +986,7 @@ else:
                         resumable=True
                     )
                 )
+
                 with st.spinner("Mengunggah video ke YouTube..."):
                     result = upload_request.execute()
 
