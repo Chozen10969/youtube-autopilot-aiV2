@@ -971,127 +971,127 @@ else:
 
 
 
-        publish_at = None
+    publish_at = None
 
-        if publish_mode == "Jadwalkan publikasi":
-            st.info(
-                "Jadwal menggunakan zona waktu WIB. Video akan diunggah "
-                "sebagai Private dan dipublikasikan otomatis pada waktunya."
-            )
-
-            publish_date = st.date_input(
-                "Tanggal tayang",
-                value=date.today(),
-                min_value=date.today()
-            )
-
-            publish_time = st.time_input(
-                "Jam tayang WIB",
-                value=datetime.strptime("09:00", "%H:%M").time()
-            )
-
-            jakarta = ZoneInfo("Asia/Jakarta")
-
-            scheduled_local = datetime.combine(
-                publish_date,
-                publish_time
-            ).replace(tzinfo=jakarta)
-
-            now_local = datetime.now(jakarta)
-
-            if scheduled_local <= now_local:
-                st.warning("Pilih tanggal dan jam yang masih akan datang.")
-            else:
-                publish_at = (
-                    scheduled_local
-                    .astimezone(timezone.utc)
-                    .isoformat(timespec="seconds")
-                    .replace("+00:00", "Z")
-                )
-
-        upload_clicked = st.button(
-            "🚀 Upload ke YouTube",
-            type="primary",
-            use_container_width=True
+    if publish_mode == "Jadwalkan publikasi":
+        st.info(
+            "Jadwal menggunakan zona waktu WIB. Video akan diunggah "
+            "sebagai Private dan dipublikasikan otomatis pada waktunya."
         )
 
-        if upload_clicked:
-            if video_file is None or not video_title.strip():
-                st.warning("Pilih video MP4 dan isi judul terlebih dahulu.")
+        publish_date = st.date_input(
+            "Tanggal tayang",
+            value=date.today(),
+            min_value=date.today()
+        )
 
-            elif (
-                publish_mode == "Jadwalkan publikasi"
-                and publish_at is None
-            ):
-                st.error("Jadwal belum valid. Pilih waktu di masa depan.")
+        publish_time = st.time_input(
+            "Jam tayang WIB",
+            value=datetime.strptime("09:00", "%H:%M").time()
+        )
 
-            else:
-                temp_path = None
+        jakarta = ZoneInfo("Asia/Jakarta")
 
-                try:
-                    with tempfile.NamedTemporaryFile(
-                        delete=False,
-                        suffix=".mp4"
-                    ) as temp_video:
-                        temp_video.write(video_file.getvalue())
-                        temp_path = temp_video.name
+        scheduled_local = datetime.combine(
+            publish_date,
+            publish_time
+        ).replace(tzinfo=jakarta)
 
-                    status = {
-                        "privacyStatus": (
-                            "private"
-                            if publish_mode == "Jadwalkan publikasi"
-                            else privacy
-                        )
-                    }
+        now_local = datetime.now(jakarta)
 
-                    if publish_mode == "Jadwalkan publikasi":
-                        status["publishAt"] = publish_at
+        if scheduled_local <= now_local:
+            st.warning("Pilih tanggal dan jam yang masih akan datang.")
+        else:
+            publish_at = (
+                scheduled_local
+                .astimezone(timezone.utc)
+                .isoformat(timespec="seconds")
+                .replace("+00:00", "Z")
+            )
 
-                    upload_request = youtube.videos().insert(
-                        part="snippet,status",
-                        body={
-                            "snippet": {
-                                "title": video_title.strip(),
-                                "description": video_description,
-                                "categoryId": "22"
-                            },
-                            "status": status
+    upload_clicked = st.button(
+        "🚀 Upload ke YouTube",
+        type="primary",
+        use_container_width=True
+    )
+
+    if upload_clicked:
+        if video_file is None or not video_title.strip():
+            st.warning("Pilih video MP4 dan isi judul terlebih dahulu.")
+
+        elif (
+            publish_mode == "Jadwalkan publikasi"
+            and publish_at is None
+        ):
+            st.error("Jadwal belum valid. Pilih waktu di masa depan.")
+
+        else:
+            temp_path = None
+
+            try:
+                with tempfile.NamedTemporaryFile(
+                    delete=False,
+                    suffix=".mp4"
+                ) as temp_video:
+                    temp_video.write(video_file.getvalue())
+                    temp_path = temp_video.name
+
+                status = {
+                    "privacyStatus": (
+                        "private"
+                        if publish_mode == "Jadwalkan publikasi"
+                        else privacy
+                    )
+                }
+
+                if publish_mode == "Jadwalkan publikasi":
+                    status["publishAt"] = publish_at
+
+                upload_request = youtube.videos().insert(
+                    part="snippet,status",
+                    body={
+                        "snippet": {
+                            "title": video_title.strip(),
+                            "description": video_description,
+                            "categoryId": "22"
                         },
-                        media_body=MediaFileUpload(
-                            temp_path,
-                            mimetype="video/mp4",
-                            resumable=True
-                        )
+                        "status": status
+                    },
+                    media_body=MediaFileUpload(
+                        temp_path,
+                        mimetype="video/mp4",
+                        resumable=True
+                    )
+                )
+
+                with st.spinner("Mengunggah video ke YouTube..."):
+                    result = upload_request.execute()
+
+                video_id = result.get("id")
+
+                st.success("Video berhasil diunggah ke YouTube.")
+
+                st.markdown(
+                    f"[Buka video di YouTube]"
+                    f"(https://www.youtube.com/watch?v={video_id})"
+                )
+
+                if publish_mode == "Jadwalkan publikasi":
+                    st.write(
+                        "Jadwal tayang WIB:",
+                        scheduled_local.strftime("%d-%m-%Y %H:%M")
                     )
 
-                    with st.spinner("Mengunggah video ke YouTube..."):
-                        result = upload_request.execute()
+            except Exception as exc:
+                st.error("Upload gagal: " + str(exc))
+                st.caption(
+                    "Pastikan YouTube Data API v3 aktif di project Google "
+                    "Cloud yang sama dengan OAuth Client."
+                )
 
-                    video_id = result.get("id")
-
-                    st.success("Video berhasil diunggah ke YouTube.")
-
-                    st.markdown(
-                        f"[Buka video di YouTube]"
-                        f"(https://www.youtube.com/watch?v={video_id})"
-                    )
-
-                    if publish_mode == "Jadwalkan publikasi":
-                        st.write(
-                            "Jadwal tayang WIB:",
-                            scheduled_local.strftime("%d-%m-%Y %H:%M")
-                        )
-
-                except Exception as exc:
-                    st.error("Upload gagal: " + str(exc))
-                    st.caption(
-                        "Pastikan YouTube Data API v3 aktif di project Google "
-                        "Cloud yang sama dengan OAuth Client."
-                    )
-
-                finally:
-                    if temp_path and os.path.exists(temp_path):
-                        os.remove(temp_path)
+            finally:
+                if temp_path and os.path.exists(temp_path):
+                    os.remove(temp_path)
 
 st.divider()
 st.caption(
