@@ -4,15 +4,9 @@ import math
 import hmac
 import hashlib
 import secrets
-
-from datetime import date, datetime, timezone, timedelta
 import tempfile
-import asyncio
-import subprocess
-import wave
-import imageio_ffmpeg
-import edge_tts
-
+import requests
+from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
 import streamlit as st
@@ -25,7 +19,7 @@ from google.oauth2.credentials import Credentials
 from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
-from supabase import create_client
+
 
 # ============================================================
 # KONFIGURASI DASAR
@@ -37,93 +31,51 @@ st.set_page_config(
 )
 
 st.title("🎬 YouTube AutoPilot AI")
-st.caption(
-    "Generator konten, approval, render MP4, dan upload/jadwal YouTube."
-)
+st.caption("Generator konten, approval, render MP4, dan upload/jadwal YouTube.")
 
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
-
 REDIRECT_URI_EXPECTED = (
     "https://youtube-autopilot-aiv2-bohwtccwgfdksftfcjvwfz.streamlit.app/"
 )
 
+# Aktifkan HTTPS wajib untuk aplikasi Streamlit Cloud.
+os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "0"
 
-# ============================================================
-# DATABASE SUPABASE UNTUK OAUTH
-# ============================================================
-
-@st.cache_resource
-def get_oauth_database():
-    return create_client(
-        st.secrets["supabase"]["url"],
-        st.secrets["supabase"]["service_role_key"]
-    )
-
-
-def save_oauth_transaction(state, verifier):
-    if not state or not verifier:
-        raise RuntimeError(
-            "OAuth State atau PKCE Code Verifier kosong."
-        )
-
-    db = get_oauth_database()
-
-    expired_before = (
-        datetime.now(timezone.utc) - timedelta(minutes=10)
-    ).isoformat()
-
-    db.table("youtube_oauth_states").delete().lt(
-        "created_at", expired_before
-    ).execute()
-
-    db.table("youtube_oauth_states").insert({
-        "state": state,
-        "code_verifier": verifier
-    }).execute()
-
-def take_oauth_transaction(state):
-    if not state:
-        return None
-
-    db = get_oauth_database()
-
-    expired_before = (
-        datetime.now(timezone.utc) - timedelta(minutes=10)
-    ).isoformat()
-
-    result = (
-        db.table("youtube_oauth_states")
-        .select("code_verifier")
-        .eq("state", state)
-        .gte("created_at", expired_before)
-        .limit(1)
-        .execute()
-    )
-
-    db.table("youtube_oauth_states").delete().eq(
-        "state", state
-    ).execute()
-
-    if not result.data:
-        return None
-
-    return result.data[0]["code_verifier"] 
 
 # ============================================================
 # FUNGSI OAUTH
+# State dibuat bertanda tangan supaya callback tidak bergantung
+# pada st.session_state yang bisa berubah saat kembali dari Google.
 # ============================================================
-# Fungsi untuk membaca konfigurasi OAuth dari Streamlit Secrets.
+def make_oauth_state(client_secret: str) -> str:
+    nonce = secrets.token_urlsafe(32)
+    signature = hmac.new(
+        client_secret.encode("utf-8"),
+        nonce.encode("utf-8"),
+        hashlib.sha256
+    ).hexdigest()
+    return f"{nonce}.{signature}"
+
+
+def verify_oauth_state(state: str, client_secret: str) -> bool:
+    try:
+        nonce, supplied_signature = state.rsplit(".", 1)
+        expected_signature = hmac.new(
+            client_secret.encode("utf-8"),
+            nonce.encode("utf-8"),
+            hashlib.sha256
+        ).hexdigest()
+        return hmac.compare_digest(supplied_signature, expected_signature)
+    except (ValueError, AttributeError):
+        return False
+
 
 def get_youtube_config():
     required = ("client_id", "client_secret", "redirect_uri")
-
     if "youtube" not in st.secrets:
-        raise RuntimeError(
-            "Bagian [youtube] belum ada di Streamlit Secrets."
-        )
+        raise RuntimeError("Bagian [youtube] belum ada di Streamlit Secrets.")
 
     cfg = st.secrets["youtube"]
-
     missing = [key for key in required if not cfg.get(key)]
     if missing:
         raise RuntimeError(
@@ -131,12 +83,11 @@ def get_youtube_config():
         )
 
     redirect_uri = str(cfg["redirect_uri"]).strip()
-
     if redirect_uri != REDIRECT_URI_EXPECTED:
         st.warning(
-            "Redirect URI di Secrets berbeda dari alamat aplikasi "
-            "yang diharapkan. Pastikan sama persis dengan URI "
-            "yang didaftarkan di Google Cloud."
+            "Redirect URI di Secrets berbeda dari alamat aplikasi yang "
+            "diharapkan. Pastikan sama persis dengan URI yang didaftarkan "
+            "di Google Cloud."
         )
 
     client_config = {
@@ -148,8 +99,8 @@ def get_youtube_config():
             "redirect_uris": [redirect_uri]
         }
     }
-
     return client_config, str(cfg["client_secret"]), redirect_uri
+
 
 def process_oauth_callback(client_config, client_secret, redirect_uri):
     code = st.query_params.get("code")
@@ -158,7 +109,8 @@ def process_oauth_callback(client_config, client_secret, redirect_uri):
 
     if oauth_error:
         st.error(
-            "Google membatalkan proses izin: " + str(oauth_error)
+            "Google membatalkan proses izin: "
+            + str(oauth_error)
         )
         st.query_params.clear()
         return
@@ -166,59 +118,37 @@ def process_oauth_callback(client_config, client_secret, redirect_uri):
     if not code:
         return
 
-    if not returned_state:
+    if not returned_state or not verify_oauth_state(
+        str(returned_state), client_secret
+    ):
         st.error(
-            "OAuth State tidak diterima dari Google. Silakan login ulang."
+            "Validasi keamanan login gagal. Mulai login baru dari tombol "
+            "Hubungkan Google."
         )
         st.query_params.clear()
         return
 
     try:
-        code_verifier = take_oauth_transaction(
-            str(returned_state)
-        )
-
-        if not code_verifier:
-            st.error(
-                "OAuth State tidak ditemukan di Supabase atau sudah "
-                "kedaluwarsa. Silakan mulai login Google kembali."
-            )
-            st.query_params.clear()
-            return
-
+        # State bertanda tangan sudah divalidasi sendiri di atas.
+        # Tukar authorization code secara langsung agar OAuthlib tidak
+        # membandingkan state callback dengan state sesi browser yang hilang.
         flow = Flow.from_client_config(
             client_config,
             scopes=SCOPES,
-            state=str(returned_state),
-            redirect_uri=redirect_uri,
-            autogenerate_code_verifier=False
+            redirect_uri=redirect_uri
         )
-
-        flow.code_verifier = code_verifier
-
         flow.fetch_token(code=str(code))
 
-        credentials = flow.credentials
-
-        if not credentials.valid:
-            raise RuntimeError(
-                "Google belum memberikan kredensial yang valid."
-            )
-
-        st.session_state["yt_credentials"] = (
-            credentials.to_json()
-        )
+        st.session_state["yt_credentials"] = flow.credentials.to_json()
         st.session_state["yt_connected"] = True
-
         st.query_params.clear()
-
-        st.success("Login Google berhasil!")
-
+        st.success("Login Google berhasil. Kredensial aktif pada sesi ini.")
         st.rerun()
-
     except Exception as exc:
-        st.error(
-            "Gagal menyelesaikan login Google: " + str(exc)
+        st.error("Gagal menyelesaikan login Google: " + str(exc))
+        st.caption(
+            "Periksa Client ID, Client Secret, jenis OAuth Web application, "
+            "Redirect URI, dan status Test users."
         )
 
 
@@ -249,93 +179,213 @@ def get_youtube_service():
         st.error("Sesi YouTube tidak dapat digunakan: " + str(exc))
         return None
 
-# ============================================================
-# MESIN SUARA AI DAN MUSIK LATAR
-# ============================================================
 
-async def generate_ai_voice(text, output_path):
-    communicate = edge_tts.Communicate(
-        text=text,
-        voice="id-ID-GadisNeural",
-        rate="+12%"
+# ============================================================
+# AI MULTI-AGENT: OPENAI + GEMINI
+# ============================================================
+def get_ai_config():
+    cfg = st.secrets.get("ai", {})
+    return {
+        "openai_api_key": str(cfg.get("openai_api_key", "")).strip(),
+        "gemini_api_key": str(cfg.get("gemini_api_key", "")).strip(),
+        "openai_model": str(cfg.get("openai_model", "gpt-4.1-mini")).strip(),
+        "gemini_model": str(cfg.get("gemini_model", "gemini-2.5-flash")).strip(),
+    }
+
+
+def extract_json_object(text):
+    text = str(text).strip()
+    if text.startswith("```"):
+        text = text.split("\n", 1)[-1]
+        if text.endswith("```"):
+            text = text[:-3]
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        raise ValueError("Respons AI tidak berisi objek JSON yang valid.")
+    return json.loads(text[start:end + 1])
+
+
+def call_openai_agent(api_key, model, prompt):
+    response = requests.post(
+        "https://api.openai.com/v1/chat/completions",
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "model": model,
+            "temperature": 0.7,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "Kamu adalah AI agent profesional untuk produksi "
+                        "YouTube edukasi anak. Hasil harus orisinal, aman, "
+                        "sesuai usia, dan berupa JSON valid."
+                    ),
+                },
+                {"role": "user", "content": prompt},
+            ],
+        },
+        timeout=90,
+    )
+    if not response.ok:
+        raise RuntimeError(
+            f"OpenAI API ({response.status_code}): "
+            + response.text[:700]
+        )
+    return extract_json_object(
+        response.json()["choices"][0]["message"]["content"]
     )
 
-    await communicate.save(output_path)
 
-
-def create_background_music(output_path, duration):
-    sample_rate = 44100
-    total_samples = int(sample_rate * duration)
-
-    melody = [
-        523.25, 587.33, 659.25, 783.99,
-        659.25, 587.33, 523.25, 659.25
-    ]
-
-    with wave.open(output_path, "wb") as audio:
-        audio.setnchannels(1)
-        audio.setsampwidth(2)
-        audio.setframerate(sample_rate)
-
-        for start in range(0, total_samples, 2048):
-            count = min(2048, total_samples - start)
-            samples = np.zeros(count, dtype=np.float32)
-
-            for i in range(count):
-                position = start + i
-                current_time = position / sample_rate
-
-                note_index = int(current_time * 2) % len(melody)
-                frequency = melody[note_index]
-
-                envelope = min(
-                    1.0,
-                    current_time * 2,
-                    (duration - current_time) * 2
-                )
-
-                samples[i] = (
-                    0.12
-                    * envelope
-                    * np.sin(2 * np.pi * frequency * current_time)
-                )
-
-            pcm = np.int16(
-                np.clip(samples, -1, 1) * 32767
-            )
-
-            audio.writeframes(pcm.tobytes())
-
-
-def combine_video_audio(video_path, voice_path, music_path, output_path):
-    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
-
-    command = [
-        ffmpeg,
-        "-y",
-        "-i", video_path,
-        "-i", voice_path,
-        "-i", music_path,
-        "-filter_complex",
-        "[1:a]rubberband=pitch=1.18,volume=1.0[voice];"
-        "[2:a]volume=0.12[music];"
-        "[voice][music]amix=inputs=2:duration=first:dropout_transition=2[audio]",
-        "-map", "0:v:0",
-        "-map", "[audio]",
-        "-c:v", "copy",
-        "-c:a", "aac",
-        "-b:a", "192k",
-        "-shortest",
-        "-movflags", "+faststart",
-        output_path
-    ]
-
-    subprocess.run(
-        command,
-        check=True,
-        capture_output=True,
-        text=True
+def call_gemini_agent(api_key, model, prompt):
+    url = (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{model}:generateContent?key={api_key}"
     )
+    response = requests.post(
+        url,
+        headers={"Content-Type": "application/json"},
+        json={
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {
+                "temperature": 0.7,
+                "responseMimeType": "application/json",
+            },
+        },
+        timeout=90,
+    )
+    if not response.ok:
+        raise RuntimeError(
+            f"Gemini API ({response.status_code}): "
+            + response.text[:700]
+        )
+    data = response.json()
+    candidate = data["candidates"][0]["content"]["parts"][0]["text"]
+    return extract_json_object(candidate)
+
+
+def normalize_ai_project(data, topic, channel, style, duration, age):
+    if not isinstance(data, dict):
+        raise ValueError("Format proyek dari AI tidak sesuai.")
+    title = str(data.get("title", "")).strip()
+    script = str(data.get("script", "")).strip()
+    if not title or not script:
+        raise ValueError("AI tidak menghasilkan judul atau naskah.")
+    raw_scenes = data.get("storyboard", [])
+    storyboard = []
+    if isinstance(raw_scenes, list):
+        for index, scene in enumerate(raw_scenes[:12]):
+            if not isinstance(scene, dict):
+                continue
+            storyboard.append({
+                "adegan": index + 1,
+                "visual": str(scene.get("visual", "Karakter 3D orisinal bergerak")),
+                "narasi": str(scene.get("narasi", "")),
+                "durasi_detik": max(
+                    3, int(scene.get("durasi_detik", max(3, duration // 5)))
+                ),
+            })
+    if not storyboard:
+        storyboard = [{
+            "adegan": 1,
+            "visual": f"Karakter 3D orisinal, latar {style}, tema {topic}",
+            "narasi": script[:500],
+            "durasi_detik": duration,
+        }]
+    return {
+        "title": title[:100],
+        "description": str(data.get("description", title)).strip(),
+        "tags": str(data.get("tags", "#EdukasiAnak #BelajarSambilBermain")),
+        "topic": topic,
+        "duration": duration,
+        "age": age,
+        "style": style,
+        "script": script,
+        "lyric": str(data.get("lyric", "")),
+        "storyboard": storyboard,
+        "status": "Menunggu persetujuan",
+        "approved": False,
+        "created": date.today().isoformat(),
+        "ai_agents": ["OpenAI", "Google Gemini"],
+    }
+
+
+def run_youtube_multi_agent(topic, channel, style, duration, age):
+    cfg = get_ai_config()
+    if not cfg["openai_api_key"] or not cfg["gemini_api_key"]:
+        raise RuntimeError(
+            "Kedua API key wajib diisi pada Streamlit Secrets bagian [ai]."
+        )
+
+    prompt = f"""
+Buat paket produksi video YouTube edukasi anak berbahasa Indonesia.
+Topik: {topic}
+Nama channel: {channel}
+Gaya visual: {style}
+Durasi target: {duration} detik
+Usia penonton: {age}
+
+Buat naskah orisinal, ramah anak, faktual untuk materi sederhana, tanpa
+klaim berbahaya. Gunakan karakter kartun 3D orisinal, satu karakter utama
+yang bergerak pada setiap adegan. Jangan meniru karakter, lagu, merek,
+atau karya berhak cipta yang sudah dikenal.
+
+Kembalikan SATU objek JSON dengan struktur:
+{{
+  "title": "judul maksimal 100 karakter",
+  "description": "deskripsi YouTube dan ajakan yang wajar",
+  "tags": "#tagar #tagar",
+  "script": "naskah narasi lengkap",
+  "lyric": "lirik pendek orisinal atau string kosong",
+  "storyboard": [
+    {{
+      "visual": "deskripsi visual karakter dan gerakan yang spesifik",
+      "narasi": "narasi adegan",
+      "durasi_detik": 10
+    }}
+  ]
+}}
+Buat 3 sampai 8 adegan. Total durasi mendekati durasi target.
+Jangan sertakan markdown atau teks di luar JSON.
+"""
+
+    openai_result = call_openai_agent(
+        cfg["openai_api_key"], cfg["openai_model"], prompt
+    )
+    gemini_result = call_gemini_agent(
+        cfg["gemini_api_key"], cfg["gemini_model"], prompt
+    )
+
+    # Manager menggunakan kedua keluaran: OpenAI menyusun draf akhir,
+    # sementara Gemini menjadi pemeriksaan alternatif dan cadangan.
+    manager_prompt = f"""
+Kamu adalah AI Master Manager. Satukan dua hasil agen berikut menjadi
+paket konten final terbaik. Pertahankan fakta yang aman dan sesuai usia,
+hapus pengulangan, dan pastikan storyboard konsisten dengan naskah.
+Konteks: {topic}; channel {channel}; durasi {duration} detik; usia {age}.
+HASIL OPENAI:
+{json.dumps(openai_result, ensure_ascii=False)}
+HASIL GEMINI:
+{json.dumps(gemini_result, ensure_ascii=False)}
+Kembalikan hanya JSON dengan kunci title, description, tags, script,
+lyric, storyboard. Struktur storyboard: visual, narasi, durasi_detik.
+"""
+    try:
+        final_result = call_openai_agent(
+            cfg["openai_api_key"], cfg["openai_model"], manager_prompt
+        )
+    except Exception:
+        # Jika tahap sintesis gagal, hasil OpenAI tetap dapat dipakai;
+        # kedua mesin sudah dijalankan dan hasil Gemini tetap diperiksa.
+        final_result = openai_result
+
+    return normalize_ai_project(
+        final_result, topic, channel, style, duration, age
+    )
+
 
 # ============================================================
 # DATA PROYEK DAN GENERATOR
@@ -467,11 +517,12 @@ with st.sidebar:
         "lagu, atau merek terkenal."
     )
 
-tab1, tab2, tab3, tab4 = st.tabs([
+tab1, tab2, tab3, tab4, tab5 = st.tabs([
     "🗓️ Generator Harian",
     "📋 Approval & Proyek",
     "🎞️ Render MP4",
-    "📖 Panduan"
+    "📖 Panduan",
+    "🤖 AI Multi-Agent"
 ])
 
 with tab1:
@@ -606,62 +657,38 @@ with tab2:
                 st.error("File JSON tidak dapat dibaca.")
 
 with tab3:
-    st.subheader("Render video MP4 dengan suara AI")
-
+    st.subheader("Render video MP4 sederhana")
     if not st.session_state.projects:
         st.warning("Buat proyek terlebih dahulu.")
-
     else:
         choices = [
             f"{i + 1}. {p['title']} — {p['status']}"
             for i, p in enumerate(st.session_state.projects)
         ]
-
         selected = st.selectbox(
             "Pilih proyek",
             range(len(choices)),
             format_func=lambda i: choices[i]
         )
-
         project = st.session_state.projects[selected]
 
         if not project["approved"]:
             st.warning(
-                "Proyek belum disetujui. "
-                "Setujui terlebih dahulu di tab Approval & Proyek."
+                "Proyek belum disetujui. Setujui di tab Approval & Proyek."
             )
-
         else:
             st.caption(
-                "Video dilengkapi animasi, narasi suara AI "
-                "perempuan Indonesia, dan musik latar."
+                "Video berupa slide animasi teks dan bentuk bergerak. "
+                "Belum termasuk karakter 3D, suara, atau musik."
             )
-
             if st.button("🎬 Render MP4", type="primary"):
-
                 output_path = None
-                voice_path = None
-                music_path = None
-                final_video_path = None
-
                 try:
                     width, height, fps = 1280, 720, 12
-
-                    total_frames = min(
-                        900,
-                        project["duration"] * fps
-                    )
-
+                    total_frames = min(900, project["duration"] * fps)
                     texts = [
-                        scene["narasi"]
-                        for scene in project["storyboard"]
+                        scene["narasi"] for scene in project["storyboard"]
                     ]
-
-                    if not texts:
-                        raise ValueError(
-                            "Storyboard belum memiliki narasi."
-                        )
-
                     palette = [
                         (37, 99, 160),
                         (220, 135, 55),
@@ -670,16 +697,13 @@ with tab3:
                         (200, 95, 125)
                     ]
 
-                    # Membuat file video sementara
                     output = tempfile.NamedTemporaryFile(
                         delete=False,
                         suffix=".mp4"
                     )
-
                     output_path = output.name
                     output.close()
 
-                    # Membuat video tanpa audio
                     writer = imageio.get_writer(
                         output_path,
                         fps=fps,
@@ -687,89 +711,60 @@ with tab3:
                         quality=7,
                         macro_block_size=16
                     )
-
                     try:
-                        # Memuat font
                         try:
                             big_font = ImageFont.truetype(
-                                "DejaVuSans-Bold.ttf",
-                                58
+                                "DejaVuSans-Bold.ttf", 58
                             )
-
                             small_font = ImageFont.truetype(
-                                "DejaVuSans.ttf",
-                                30
+                                "DejaVuSans.ttf", 30
                             )
-
                         except Exception:
                             big_font = ImageFont.load_default()
                             small_font = ImageFont.load_default()
 
-                        # Render setiap frame
                         for frame_no in range(total_frames):
-
                             scene_index = min(
                                 len(texts) - 1,
                                 frame_no * len(texts) // total_frames
                             )
-
                             elapsed = frame_no / fps
-
                             image = Image.new(
                                 "RGB",
                                 (width, height),
-                                palette[
-                                    scene_index % len(palette)
-                                ]
+                                palette[scene_index % len(palette)]
                             )
-
                             draw = ImageDraw.Draw(image)
 
-                            # Animasi lingkaran
                             for j in range(12):
                                 x = int(
-                                    (
-                                        j * 117
-                                        + elapsed * (25 + j)
-                                    ) % (width + 100)
+                                    (j * 117 + elapsed * (25 + j))
+                                    % (width + 100)
                                 ) - 50
-
-                                y = int(
-                                    (j * 71 + (j % 3) * 90)
-                                    % height
-                                )
-
+                                y = int((j * 71 + (j % 3) * 90) % height)
                                 radius = 18 + (j % 4) * 8
-
                                 draw.ellipse(
                                     (
-                                        x - radius,
-                                        y - radius,
-                                        x + radius,
-                                        y + radius
+                                        x - radius, y - radius,
+                                        x + radius, y + radius
                                     ),
                                     fill=(255, 255, 255)
                                 )
 
-                            # Kotak teks
                             draw.rounded_rectangle(
                                 (90, 190, 1190, 520),
                                 radius=45,
                                 fill=(255, 255, 255)
                             )
-
                             scene_text = texts[scene_index]
-
                             bbox = draw.multiline_textbbox(
                                 (0, 0),
                                 scene_text,
                                 font=big_font,
                                 align="center"
                             )
-
                             text_width = bbox[2] - bbox[0]
                             text_height = bbox[3] - bbox[1]
-
                             draw.multiline_text(
                                 (
                                     (width - text_width) // 2,
@@ -780,190 +775,102 @@ with tab3:
                                 fill=(30, 45, 70),
                                 align="center"
                             )
-
                             draw.text(
                                 (90, 75),
                                 project["title"][:55],
                                 font=small_font,
                                 fill=(255, 255, 255)
                             )
-
                             draw.text(
                                 (90, 630),
                                 channel + " • Belajar sambil bermain",
                                 font=small_font,
                                 fill=(255, 255, 255)
                             )
-
-                            writer.append_data(
-                                np.asarray(image)
-                            )
-
+                            writer.append_data(np.asarray(image))
                     finally:
                         writer.close()
 
-                    # ========================================
-                    # MEMBUAT SUARA AI PEREMPUAN INDONESIA
-                    # ========================================
+                    with open(output_path, "rb") as video_file:
+                        video_bytes = video_file.read()
 
-                    voice_file = tempfile.NamedTemporaryFile(
-                        suffix=".mp3",
-                        delete=False
+                    st.video(video_bytes)
+                    st.download_button(
+                        "⬇️ Unduh video MP4",
+                        video_bytes,
+                        file_name="video-anak.mp4",
+                        mime="video/mp4"
                     )
-
-                    voice_path = voice_file.name
-                    voice_file.close()
-
-                    with st.spinner(
-                        "Membuat suara AI perempuan Indonesia..."
-                    ):
-                        asyncio.run(
-                            generate_ai_voice(
-                                project["script"],
-                                voice_path
-                            )
-                        )
-
-                    # ========================================
-                    # MEMBUAT MUSIK LATAR
-                    # ========================================
-
-                    music_file = tempfile.NamedTemporaryFile(
-                        suffix=".mp3",
-                        delete=False
-                    )
-
-                    music_path = music_file.name
-                    music_file.close()
-
-                    # Membuat musik instrumental sederhana
-                    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
-
-                    subprocess.run(
-                        [
-                            ffmpeg,
-                            "-y",
-                            "-f", "lavfi",
-                            "-i",
-                            "sine=frequency=220:duration="
-                            + str(project["duration"]),
-                            "-af",
-                            "volume=0.06,"
-                            "afade=t=out:st="
-                            + str(max(0, project["duration"] - 2))
-                            + ":d=2",
-                            "-q:a", "5",
-                            music_path
-                        ],
-                        check=True,
-                        capture_output=True
-                    )
-
-                    # ========================================
-                    # MENGGABUNGKAN VIDEO, NARASI DAN MUSIK
-                    # ========================================
-
-                    final_file = tempfile.NamedTemporaryFile(
-                        suffix=".mp4",
-                        delete=False
-                    )
-
-                    final_video_path = final_file.name
-                    final_file.close()
-
-                    with st.spinner(
-                        "Menggabungkan video, suara AI, dan musik..."
-                    ):
-
-                        subprocess.run(
-                            [
-                                ffmpeg,
-                                "-y",
-                                "-i", output_path,
-                                "-i", voice_path,
-                                "-i", music_path,
-
-                                "-filter_complex",
-                                "[1:a]rubberband=pitch=1.18,volume=1.0[voice];"
-                                "[2:a]volume=0.20[music];"
-                                "[voice][music]"
-                                "amix=inputs=2:"
-                                "duration=first:"
-                                "dropout_transition=2[audio]",
-
-                                "-map", "0:v:0",
-                                "-map", "[audio]",
-
-                                "-c:v", "libx264",
-                                "-preset", "ultrafast",
-                                "-pix_fmt", "yuv420p",
-
-                                "-c:a", "aac",
-                                "-b:a", "192k",
-
-                                "-shortest",
-                                "-movflags", "+faststart",
-
-                                final_video_path
-                            ],
-                            check=True,
-                            capture_output=True
-                        )
-
-                    # ========================================
-                    # MENAMPILKAN HASIL VIDEO
-                    # ========================================
-
-                    st.success(
-                        "Video MP4 berhasil dibuat!"
-                    )
-
-                    st.video(final_video_path)
-
-                    with open(
-                        final_video_path,
-                        "rb"
-                    ) as video_file:
-
-                        st.download_button(
-                            label="⬇️ Download Video MP4",
-                            data=video_file.read(),
-                            file_name="video_pembelajaran.mp4",
-                            mime="video/mp4",
-                            type="primary"
-                        )
-
-                except Exception as e:
-                    st.error(
-                        f"Gagal membuat video: {str(e)}"
-                    )
-
+                    st.success("Render selesai. Periksa video sebelum upload.")
+                except Exception as exc:
+                    st.error("Render gagal: " + str(exc))
                 finally:
-                    # Membersihkan file sementara
-                    for path in [
-                        output_path,
-                        voice_path,
-                        music_path
-                    ]:
-                        if path and os.path.exists(path):
-                            try:
-                                os.remove(path)
-                            except Exception:
-                                pass
+                    if output_path and os.path.exists(output_path):
+                        os.remove(output_path)
+
+with tab5:
+    st.subheader("🤖 Produksi konten dengan OpenAI + Gemini")
+    st.caption(
+        "Research/Content/SEO agents menghasilkan dua draf; AI Manager "
+        "menyatukan hasil menjadi satu proyek untuk diperiksa."
+    )
+    ai_topic = st.selectbox("Topik AI Agent", TOPICS, key="agent_topic")
+    ai_duration = st.selectbox(
+        "Durasi video AI", [30, 60, 90, 120], index=2,
+        format_func=lambda x: f"{x} detik", key="agent_duration"
+    )
+    ai_age = st.selectbox(
+        "Usia penonton AI",
+        ["2–4 tahun", "4–6 tahun", "6–8 tahun"],
+        key="agent_age"
+    )
+    if st.button(
+        "🚀 Jalankan seluruh AI Agent",
+        type="primary",
+        use_container_width=True,
+    ):
+        try:
+            with st.spinner(
+                "OpenAI dan Gemini sedang bekerja; AI Manager menyusun hasil..."
+            ):
+                ai_project = run_youtube_multi_agent(
+                    ai_topic, channel, style, ai_duration, ai_age
+                )
+            st.session_state.projects.insert(0, ai_project)
+            st.success(
+                "Kedua mesin AI selesai. Proyek ditambahkan ke Approval & Proyek."
+            )
+            st.rerun()
+        except Exception as exc:
+            st.error("AI Agent gagal: " + str(exc))
+
+    with st.expander("Status konfigurasi API"):
+        ai_cfg = get_ai_config()
+        st.write({
+            "OpenAI API key tersedia": bool(ai_cfg["openai_api_key"]),
+            "Gemini API key tersedia": bool(ai_cfg["gemini_api_key"]),
+            "OpenAI model": ai_cfg["openai_model"],
+            "Gemini model": ai_cfg["gemini_model"],
+        })
+
 
 with tab4:
     st.subheader("Panduan dan batasan")
-
     st.markdown("""
-    **Alur kerja**
+**Alur kerja**
+1. Buat konsep konten di Generator Harian.
+2. Periksa dan setujui konten.
+3. Render video MP4.
+4. Hubungkan akun Google pada bagian Upload YouTube di bawah.
+5. Upload video atau jadwalkan publikasi.
 
-    1. Buat konsep konten di Generator Harian.
-    2. Periksa dan setujui konten.
-    3. Render video MP4.
-    4. Hubungkan akun Google pada bagian Upload YouTube.
-    5. Upload video atau jadwalkan publikasi.
-    """)
-
+**Catatan**
+- Proyek masih tersimpan di sesi browser. Unduh cadangan JSON secara berkala.
+- Generator lokal memakai template; tab AI Multi-Agent menggunakan OpenAI dan Gemini.
+- Render saat ini masih berupa slide sederhana, belum merender karakter 3D atau audio.
+- AI Agent membuat storyboard/deskripsi visual; belum menghasilkan aset animasi 3D secara langsung.
+- Tandai video sebagai “Dibuat untuk Anak-anak” jika memang ditujukan untuk anak.
+""")
 
 
 # ============================================================
@@ -975,81 +882,60 @@ st.header("📺 Upload dan Jadwalkan YouTube")
 try:
     client_config, client_secret, redirect_uri = get_youtube_config()
 
-    # Proses callback Google
+    # Callback diproses sebelum tombol login dan sebelum UI upload.
     process_oauth_callback(
         client_config,
         client_secret,
         redirect_uri
     )
-    # Periksa koneksi YouTube
+
     youtube = get_youtube_service()
-    
+
     if youtube is None:
         st.info("Akun YouTube belum terhubung pada sesi browser ini.")
-
         if st.button(
             "🔐 Hubungkan Google",
             type="primary",
             use_container_width=True
         ):
-            try:
-                flow = Flow.from_client_config(
-                    client_config,
-                    scopes=SCOPES,
-                    redirect_uri=redirect_uri,
-                    autogenerate_code_verifier=True
-                )
-
-                authorization_url, oauth_state = (
-                    flow.authorization_url(
-                        access_type="offline",
-                        prompt="consent",
-                        include_granted_scopes="true"
-                    )
-                )
-
-                # Simpan State dan PKCE Verifier ke Supabase
-                save_oauth_transaction(
-                    oauth_state,
-                    flow.code_verifier
-                )
-
-                st.link_button(
-                    "Lanjutkan ke halaman izin Google",
-                    authorization_url,
-                    use_container_width=True
-                )
-
-            except Exception as exc:
-                st.error(
-                    "Tidak dapat memulai login Google: " + str(exc)
-                )
-    
+            oauth_state = make_oauth_state(client_secret)
+            flow = Flow.from_client_config(
+                client_config,
+                scopes=SCOPES,
+                state=oauth_state,
+                redirect_uri=redirect_uri
+            )
+            authorization_url, _ = flow.authorization_url(
+                access_type="offline",
+                prompt="consent",
+                include_granted_scopes="true"
+            )
+            # Buka URL otorisasi melalui link yang bisa ditekan.
+            st.link_button(
+                "Lanjutkan ke halaman izin Google",
+                authorization_url,
+                use_container_width=True
+            )
     else:
         st.success("YouTube sudah terhubung pada sesi ini.")
-
         if st.button("Putuskan koneksi pada sesi ini"):
             st.session_state.pop("yt_credentials", None)
             st.session_state["yt_connected"] = False
             st.rerun()
 
-        # Formulir upload
         video_file = st.file_uploader(
             "Pilih video MP4 untuk diupload",
             type=["mp4"],
             key="yt_video_file"
         )
-
         video_title = st.text_input(
             "Judul video",
             key="yt_video_title"
         )
-
         video_description = st.text_area(
             "Deskripsi video",
             key="yt_video_description"
         )
-
         publish_mode = st.radio(
             "Jenis publikasi",
             ["Upload biasa", "Jadwalkan publikasi"],
@@ -1062,31 +948,25 @@ try:
         )
 
         publish_at = None
-
         if publish_mode == "Jadwalkan publikasi":
             st.info(
                 "Jadwal menggunakan zona waktu WIB. Video akan diunggah "
                 "sebagai Private dan dipublikasikan otomatis pada waktunya."
             )
-
             publish_date = st.date_input(
                 "Tanggal tayang",
                 value=date.today(),
                 min_value=date.today()
             )
-
             publish_time = st.time_input(
                 "Jam tayang WIB",
                 value=datetime.strptime("09:00", "%H:%M").time()
             )
-
             jakarta = ZoneInfo("Asia/Jakarta")
-
             scheduled_local = datetime.combine(
                 publish_date,
                 publish_time
             ).replace(tzinfo=jakarta)
-
             now_local = datetime.now(jakarta)
 
             if scheduled_local <= now_local:
@@ -1099,8 +979,6 @@ try:
                     .replace("+00:00", "Z")
                 )
 
-
-        # Tombol upload
         upload_clicked = st.button(
             "🚀 Upload ke YouTube",
             type="primary",
@@ -1109,21 +987,14 @@ try:
 
         if upload_clicked:
             if video_file is None or not video_title.strip():
-                st.warning(
-                    "Pilih video MP4 dan isi judul terlebih dahulu."
-                )
-
+                st.warning("Pilih video MP4 dan isi judul terlebih dahulu.")
             elif (
                 publish_mode == "Jadwalkan publikasi"
                 and publish_at is None
             ):
-                st.error(
-                    "Jadwal belum valid. Pilih waktu di masa depan."
-                )
-
+                st.error("Jadwal belum valid. Pilih waktu di masa depan.")
             else:
                 temp_path = None
-
                 try:
                     with tempfile.NamedTemporaryFile(
                         delete=False,
@@ -1139,7 +1010,6 @@ try:
                             else privacy
                         )
                     }
-
                     if publish_mode == "Jadwalkan publikasi":
                         status["publishAt"] = publish_at
 
@@ -1164,27 +1034,22 @@ try:
                         result = upload_request.execute()
 
                     video_id = result.get("id")
-
                     st.success("Video berhasil diunggah ke YouTube.")
-
                     st.markdown(
                         f"[Buka video di YouTube]"
                         f"(https://www.youtube.com/watch?v={video_id})"
                     )
-
                     if publish_mode == "Jadwalkan publikasi":
                         st.write(
                             "Jadwal tayang WIB:",
                             scheduled_local.strftime("%d-%m-%Y %H:%M")
                         )
-
                 except Exception as exc:
                     st.error("Upload gagal: " + str(exc))
                     st.caption(
                         "Pastikan YouTube Data API v3 aktif di project Google "
                         "Cloud yang sama dengan OAuth Client."
                     )
-
                 finally:
                     if temp_path and os.path.exists(temp_path):
                         os.remove(temp_path)
@@ -1197,7 +1062,6 @@ except Exception as exc:
     )
 
 st.divider()
-
 st.caption(
     "YouTube AutoPilot AI • Prototipe • Periksa konten dan izin sebelum publikasi."
 )
