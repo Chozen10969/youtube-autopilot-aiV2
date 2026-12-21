@@ -3,6 +3,7 @@ import os
 from datetime import datetime, timezone
 
 from google.oauth2.credentials import Credentials
+from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 from supabase import create_client
@@ -39,7 +40,7 @@ def main():
         client_secret=client_secret,
         scopes=SCOPES,
     )
-    credentials.refresh(__import__("google.auth.transport.requests", fromlist=["Request"]).Request())
+    credentials.refresh(Request())
     youtube = build("youtube", "v3", credentials=credentials, cache_discovery=False)
 
     result = (
