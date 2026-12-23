@@ -190,7 +190,7 @@ def render_job(job, supabase):
             narration = str(scene.get("narasi") or "").strip()
             if not narration:
                 continue
-            image_path = work / f"scene_{index:02d}.png"
+            image_path = work / f"scene_{index:02d}.jpg"
             audio_path = work / f"scene_{index:02d}.mp3"
             video_path = work / f"scene_{index:02d}.mp4"
             make_scene_image(title, str(scene.get("visual") or narration), narration, index, len(scenes), image_path)
