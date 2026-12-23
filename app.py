@@ -647,9 +647,9 @@ def generate_higgsfield_scene(
     generate_audio=True
 ):
     """Generate one Seedance 2.6 clip using the official Higgsfield Python SDK."""
-    import higgsfield_client
 
-    # The SDK reads credentials from environment variables.
+    # Configure credentials before importing the SDK so its auth layer sees the
+    # current Streamlit Secrets on its first credential lookup.
     if key_secret:
         os.environ.pop("HF_KEY", None)
         os.environ["HF_API_KEY"] = key_id
@@ -663,6 +663,9 @@ def generate_higgsfield_scene(
         os.environ["HF_KEY"] = key_id
         os.environ.pop("HF_API_KEY", None)
         os.environ.pop("HF_API_SECRET", None)
+
+    # Import only after setting the environment variables expected by the SDK.
+    import higgsfield_client
 
     endpoint = "bytedance/seedance-2.6/text-to-video"
     arguments = {
