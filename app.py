@@ -576,17 +576,23 @@ def create_shorts_package(source_path, clips, output_zip):
 # HIGGSFIELD AI VIDEO GENERATION
 # ============================================================
 def get_higgsfield_credentials():
-    """Read API credentials only from server-side Streamlit secrets."""
+    """Read the current single API key, with legacy Key ID/Secret fallback."""
     cfg = st.secrets.get("higgsfield", {})
+    api_key = str(cfg.get("api_key", st.secrets.get("HF_API_KEY", ""))).strip()
+    if api_key:
+        return api_key, ""
     key_id = str(cfg.get("api_key_id", st.secrets.get("HF_API_KEY_ID", ""))).strip()
     key_secret = str(cfg.get("api_key_secret", st.secrets.get("HF_API_KEY_SECRET", ""))).strip()
     return key_id, key_secret
 
 
-def generate_higgsfield_scene(prompt, key_id, key_secret, duration=5):
+def generate_higgsfield_scene(prompt, key_id, key_secret="", duration=5):
     """Submit one Seedance 2.0 text-to-video request and wait for completion."""
+    # Current Console keys are copied as one complete API key. Older credentials
+    # may still be configured as a separate Key ID and Secret pair.
+    auth_credential = key_id if not key_secret else f"{key_id}:{key_secret}"
     headers = {
-        "Authorization": f"Key {key_id}:{key_secret}",
+        "Authorization": f"Key {auth_credential}",
         "Content-Type": "application/json",
     }
     endpoint = "https://api.higgsfield.ai/bytedance/seedance-2.0/text-to-video"
@@ -829,12 +835,12 @@ with tab2:
 with tab7:
     st.subheader("🎥 Higgsfield AI — Animasi Video")
     st.caption("Buat adegan komedi bergerak menggunakan Higgsfield Seedance 2.0, lalu gabungkan menjadi satu MP4 vertikal.")
-    hf_id, hf_secret = get_higgsfield_credentials()
-    if not hf_id or not hf_secret:
-        st.warning("Higgsfield belum tersambung. Tambahkan API Key ID dan API Key Secret ke Streamlit Secrets terlebih dahulu.")
+    hf_key, hf_secret = get_higgsfield_credentials()
+    if not hf_key:
+        st.warning("Higgsfield belum tersambung. Tambahkan API Key lengkap dari Console ke Streamlit Secrets.")
         st.markdown("Buat kredensial di [Higgsfield API Console](https://open.higgsfield.ai/api-keys).")
-        st.code('[higgsfield]\napi_key_id = "ISI_KEY_ID"\napi_key_secret = "ISI_KEY_SECRET"', language="toml")
-        st.caption("Jangan kirim API key melalui chat atau menaruhnya di kode GitHub. Simpan hanya di Streamlit Secrets.")
+        st.code('[higgsfield]\napi_key = "TEMPEL_API_KEY_LENGKAP_DI_SINI"', language="toml")
+        st.caption("Gunakan satu kode API Key utuh yang disalin saat dibuat. Jangan pecah menjadi Key ID/Secret kecuali akunmu memang menampilkan dua nilai terpisah. Simpan hanya di Streamlit Secrets.")
     else:
         st.success("Kredensial Higgsfield ditemukan di server.")
         st.caption("Model: Seedance 2.0 · Output: 720p · Rasio: 9:16 · Audio generatif aktif.")
@@ -852,10 +858,10 @@ with tab7:
             st.caption(f"Jumlah adegan: {len(hf_project.get('storyboard', []))} · Perkiraan durasi hasil: sekitar {len(hf_project.get('storyboard', [])) * hf_seconds} detik.")
             estimated_cost = len(hf_project.get("storyboard", [])) * hf_seconds * 0.1735
             st.caption(f"Perkiraan biaya pada tarif Seedance 2.0 720p saat ini: sekitar US${estimated_cost:.2f} (belum termasuk kemungkinan pajak/perubahan tarif). Biaya aktual mengikuti durasi yang berhasil dibuat.")
-            if st.button("🚀 Buat video animasi dengan Higgsfield", type="primary", disabled=not (hf_id and hf_secret), use_container_width=True):
+            if st.button("🚀 Buat video animasi dengan Higgsfield", type="primary", disabled=not hf_key, use_container_width=True):
                 try:
                     with st.spinner("Higgsfield sedang membuat adegan animasi. Proses dapat memerlukan beberapa menit dan menggunakan saldo API."):
-                        hf_video = create_higgsfield_shorts(hf_project, hf_id, hf_secret, hf_seconds)
+                        hf_video = create_higgsfield_shorts(hf_project, hf_key, hf_secret, hf_seconds)
                     st.video(hf_video)
                     st.download_button("⬇️ Unduh MP4 Higgsfield", hf_video, file_name="video-random-lucu-higgsfield.mp4", mime="video/mp4")
                     st.success("Video animasi Higgsfield berhasil dibuat.")
