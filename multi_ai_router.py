@@ -7,7 +7,7 @@ import requests
 
 PROVIDER_ORDER = ("claude", "gemini", "openrouter", "groq")
 DEFAULT_MODELS = {
-    "claude": "claude-opus-5-5",
+    "claude": "anthropic/claude-sonnet-5.5",
     "gemini": "gemini-3.8-flash",
     "openrouter": "openrouter/free",
     "groq": "openai/gpt-oss-20b",
@@ -60,10 +60,10 @@ def _chat_completion(provider: str, prompt: str, timeout: int) -> dict[str, Any]
 
     if provider == "claude":
         response = requests.post(
-            "https://api.anthropic.com/v1/messages",
+            "https://ai.databyte.co.id/gateway/v1/messages",
             headers={
                 "x-api-key": key,
-                "anthropic-version": "2026-10-21",
+                "anthropic-version": "2023-06-01",
                 "content-type": "application/json",
             },
             json={
