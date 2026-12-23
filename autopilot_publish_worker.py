@@ -81,10 +81,16 @@ def main():
         description = str(content.get("description") or title)
         tags = [tag.strip().lstrip("#") for tag in str(content.get("tags") or "").split() if tag.strip()]
         tags = [tag[:30] for tag in tags[:15]]
+        video_format = str(content.get("format") or "short")
+        channel_hashtags = (
+            "#JurnalSerem #CeritaHoror #CeritaMistis #HororIndonesia #Misteri"
+            if video_format == "long"
+            else "#Shorts #JurnalSerem #CeritaHoror #CeritaMistis"
+        )
         body = {
             "snippet": {
                 "title": title,
-                "description": description + f"\n\n#Shorts #JurnalSerem #CeritaMistis",
+                "description": description + f"\n\n{channel_hashtags}",
                 "tags": tags,
                 "categoryId": "24",
             },
