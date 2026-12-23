@@ -1,8 +1,4 @@
-"""Daily queue seeder for YouTube AutoPilot AI V2.
-
-This script only creates durable scheduled jobs. It does not generate,
-render, or upload videos yet. Those workers are added in later stages.
-"""
+"""Seed the weekly Jurnal Serem publishing plan into Supabase."""
 import os
 from datetime import datetime, time, timezone
 from zoneinfo import ZoneInfo
@@ -10,22 +6,47 @@ from zoneinfo import ZoneInfo
 from supabase import create_client
 
 JAKARTA = ZoneInfo("Asia/Jakarta")
-PUBLISH_SLOTS = (
-    time(8, 0),
-    time(11, 0),
-    time(14, 0),
-    time(17, 0),
-    time(20, 0),
-)
-DEFAULT_TOPICS = (
-    "Berhitung 1–10",
-    "Warna",
-    "Hewan",
-    "Bentuk",
-    "Alfabet",
-    "Kebiasaan baik",
-    "Kebersihan",
-)
+PUBLISH_TIME = time(19, 0)
+
+# Four Shorts and one long-form episode per week.
+# Python weekday: Monday=0 ... Sunday=6.
+WEEKLY_PLAN = {
+    0: {
+        "format": "short",
+        "duration": 90,
+        "topic": "Penunggu Jembatan Tua",
+        "series": "Arsip Malam Nusantara",
+        "episode": "Bagian 1",
+    },
+    2: {
+        "format": "short",
+        "duration": 90,
+        "topic": "Rumah Kontrakan Nomor 13",
+        "series": "Arsip Malam Nusantara",
+        "episode": "Bagian 2",
+    },
+    4: {
+        "format": "short",
+        "duration": 90,
+        "topic": "Penumpang Terakhir Bus Malam",
+        "series": "Arsip Malam Nusantara",
+        "episode": "Bagian 3",
+    },
+    5: {
+        "format": "short",
+        "duration": 90,
+        "topic": "Suara dari Sumur Tua",
+        "series": "Arsip Malam Nusantara",
+        "episode": "Bagian 4",
+    },
+    6: {
+        "format": "long",
+        "duration": 600,
+        "topic": "Desa yang Hilang dari Peta",
+        "series": "Jurnal Serem: Kisah Utama",
+        "episode": "Episode Mingguan",
+    },
+}
 
 
 def main() -> None:
@@ -39,47 +60,57 @@ def main() -> None:
 
     now_local = datetime.now(JAKARTA)
     day = now_local.date()
-    channel = os.environ.get("AUTOPILOT_CHANNEL", "Dunia Ceria Anak").strip()
-    duration = int(os.environ.get("AUTOPILOT_DURATION_SECONDS") or "60")
-    age = os.environ.get("AUTOPILOT_TARGET_AGE", "4–6 tahun").strip()
-    style = os.environ.get("AUTOPILOT_VISUAL_STYLE", "Kartun warna-warni").strip()
+    plan = WEEKLY_PLAN.get(day.weekday())
+    if not plan:
+        print(f"No Jurnal Serem post scheduled for {day.isoformat()} WIB.")
+        return
+
+    channel = os.environ.get("AUTOPILOT_CHANNEL", "Jurnal Serem").strip()
+    age = os.environ.get(
+        "AUTOPILOT_TARGET_AGE", "Remaja dan dewasa (13+)"
+    ).strip()
+    style = os.environ.get(
+        "AUTOPILOT_VISUAL_STYLE",
+        "Ilustrasi horor 2D sinematik dengan gerakan kamera halus",
+    ).strip()
+
+    scheduled_local = datetime.combine(day, PUBLISH_TIME, tzinfo=JAKARTA)
+    scheduled_utc = scheduled_local.astimezone(timezone.utc)
+    job_key = f"{day.isoformat()}-{plan['format']}-{PUBLISH_TIME.strftime('%H%M')}"
+
+    row = {
+        "job_key": job_key,
+        "scheduled_for": scheduled_utc.isoformat(),
+        "local_date": day.isoformat(),
+        "slot_wib": PUBLISH_TIME.strftime("%H:%M"),
+        "status": "queued",
+        "payload": {
+            "channel": channel,
+            "topic": plan["topic"],
+            "duration": plan["duration"],
+            "age": age,
+            "style": style,
+            "format": plan["format"],
+            "series": plan["series"],
+            "episode": plan["episode"],
+            "timezone": "Asia/Jakarta",
+        },
+    }
 
     client = create_client(supabase_url, service_key)
-    rows = []
-    for index, slot in enumerate(PUBLISH_SLOTS):
-        scheduled_local = datetime.combine(day, slot, tzinfo=JAKARTA)
-        scheduled_utc = scheduled_local.astimezone(timezone.utc)
-        topic = DEFAULT_TOPICS[(day.toordinal() * len(PUBLISH_SLOTS) + index) % len(DEFAULT_TOPICS)]
-        job_key = f"{day.isoformat()}-{slot.strftime('%H%M')}"
-        rows.append({
-            "job_key": job_key,
-            "scheduled_for": scheduled_utc.isoformat(),
-            "local_date": day.isoformat(),
-            "slot_wib": slot.strftime("%H:%M"),
-            "status": "queued",
-            "payload": {
-                "channel": channel,
-                "topic": topic,
-                "duration": duration,
-                "age": age,
-                "style": style,
-                "timezone": "Asia/Jakarta",
-            },
-        })
-
     result = (
         client.table("autopilot_jobs")
-        .upsert(rows, on_conflict="job_key", ignore_duplicates=True)
+        .upsert([row], on_conflict="job_key", ignore_duplicates=True)
         .execute()
     )
     print(
-        f"Queue seeding completed for {day.isoformat()} WIB; "
-        f"{len(rows)} scheduled slots checked."
+        f"Jurnal Serem weekly plan checked: {day.isoformat()} WIB, "
+        f"{plan['format']} at {PUBLISH_TIME.strftime('%H:%M')} WIB."
     )
     if getattr(result, "data", None):
         print(f"New queue rows: {len(result.data)}")
     else:
-        print("No duplicate jobs were created.")
+        print("The scheduled job already exists; no duplicate was created.")
 
 
 if __name__ == "__main__":
