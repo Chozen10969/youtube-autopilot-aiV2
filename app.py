@@ -323,7 +323,7 @@ Kembalikan SATU objek JSON dengan struktur:
     }}
   ]
 }}
-Buat 3 sampai 8 adegan. Total durasi mendekati durasi target.
+Buat 3–8 adegan untuk Shorts atau 8–12 adegan untuk video panjang. Setiap adegan harus berisi narasi yang cukup agar total audio mendekati durasi target.
 Jangan sertakan markdown atau teks di luar JSON.
 """
     result, provider, fallback_errors = generate_json(
@@ -575,8 +575,7 @@ with tab3:
             )
         else:
             st.caption(
-                "Video berupa slide animasi teks dan visual sederhana bernuansa horor. "
-                "Belum termasuk narator atau animasi karakter 2D penuh."
+                "Pratinjau lokal menggunakan visual sederhana. Pipeline otomatis memakai ilustrasi horor 2D, narasi TTS, dan gerakan kamera halus; belum animasi karakter frame-by-frame."
             )
             if st.button("🎬 Render MP4", type="primary"):
                 output_path = None
@@ -764,8 +763,8 @@ with tab4:
 **Catatan**
 - Proyek masih tersimpan di sesi browser. Unduh cadangan JSON secara berkala.
 - Tab AI Multi-Agent menggunakan urutan Claude (DataByte) → Gemini → OpenRouter. OpenAI API tidak diperlukan.
-- Render saat ini masih berupa slide sederhana, belum merender karakter 3D atau audio.
-- AI Agent membuat storyboard/deskripsi visual; belum menghasilkan aset animasi 3D secara langsung.
+- Renderer otomatis memakai ilustrasi horor 2D dan gerakan kamera halus, disertai narasi TTS. Ini belum merupakan animasi karakter 2D frame-by-frame.
+- AI Agent membuat naskah dan storyboard; ilustrasi adegan dibuat saat proses render.
 - Untuk cerita horor Jurnal Serem, pastikan setelan audiens YouTube sesuai dengan target penonton dan isi video.
 """)
 
