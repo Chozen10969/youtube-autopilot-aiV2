@@ -653,7 +653,7 @@ def create_higgsfield_shorts(project, key_id, key_secret, seconds_per_scene=5):
         concat_file = os.path.join(workdir, "clips.txt")
         with open(concat_file, "w", encoding="utf-8") as listing:
             for clip_path in clip_paths:
-                listing.write("file '" + clip_path.replace("'", "'\\''") + "'\\n")
+                listing.write("file '" + clip_path.replace("'", "'\\''") + "'\n")
         output_path = os.path.join(workdir, "video-random-lucu.mp4")
         command = [
             ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", concat_file,
