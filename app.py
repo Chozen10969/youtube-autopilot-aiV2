@@ -720,9 +720,18 @@ def create_higgsfield_shorts(project, key_id, key_secret, seconds_per_scene=5, r
             for clip_path in clip_paths:
                 listing.write("file '" + clip_path.replace("'", "'\\''") + "'\n")
         output_path = os.path.join(workdir, "video-random-lucu.mp4")
+        long_edge = {"720p": 1280, "1080p": 1920, "4k": 3840}.get(resolution, 1280)
+        ratio_w, ratio_h = (int(part) for part in aspect_ratio.split(":"))
+        if ratio_w >= ratio_h:
+            target_w, target_h = long_edge, max(2, int(long_edge * ratio_h / ratio_w))
+        else:
+            target_h, target_w = long_edge, max(2, int(long_edge * ratio_w / ratio_h))
+        target_w -= target_w % 2
+        target_h -= target_h % 2
+        video_filter = f"scale={target_w}:{target_h}:force_original_aspect_ratio=increase,crop={target_w}:{target_h},setsar=1"
         command = [
             ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", concat_file,
-            "-vf", "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1",
+            "-vf", video_filter, "-map", "0:v:0", "-map", "0:a?",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
             "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", output_path
         ]
