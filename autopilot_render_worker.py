@@ -43,10 +43,16 @@ def get_font(size, bold=False):
 def make_scene_image(title, visual, narration, scene_no, total, output_path):
     """Generate one scene-specific 3D cartoon image and add a readable subtitle."""
     prompt = (
-        "Vertical 9:16 high quality 3D animated family film still, adorable expressive "
-        "characters, colorful cinematic lighting, detailed environment, polished 3D "
-        "render, child-friendly educational animation. Scene: " + visual[:700] +
-        ". Main subject centered, no words, no letters, no watermark."
+        "Vertical 9:16 atmospheric Indonesian 2D horror illustration, premium hand-painted "
+        "graphic novel and cinematic anime background art, mature supernatural mystery "
+        "tone, deep charcoal shadows, muted indigo and moss-green palette, restrained "
+        "warm lantern light, volumetric fog, detailed Indonesian village or interior "
+        "architecture, unsettling but non-graphic, strong silhouette design, textured "
+        "brushwork, dramatic composition, consistent visual universe for a serious "
+        "Indonesian horror storytelling channel. Scene direction: " + visual[:900] +
+        ". Use expressive original human or supernatural silhouettes where relevant, "
+        "no cute mascot, no children's cartoon, no cheerful colors, no text, no letters, "
+        "no logo, no watermark."
     )
     headers = {"User-Agent": "YouTubeAutoPilotAI/2.0"}
     if POLLINATIONS_API_KEY:
@@ -98,54 +104,63 @@ def make_scene_image(title, visual, narration, scene_no, total, output_path):
 
 
 def make_local_cartoon(title, visual, narration, scene_no, total, output_path):
-    """Create a colorful faux-3D cartoon locally without external image services."""
-    image = Image.new("RGB", (WIDTH, HEIGHT), (105, 190, 245))
+    """Draw an atmospheric original 2D horror scene when image generation is unavailable."""
+    image = Image.new("RGB", (WIDTH, HEIGHT), (9, 13, 24))
+    draw = ImageDraw.Draw(image, "RGBA")
     px = image.load()
     for y in range(HEIGHT):
         t = y / HEIGHT
-        color = (int(75 + 90*t), int(175 + 45*t), int(245 - 65*t))
+        color = (int(10 + 13*t), int(15 + 13*t), int(29 + 20*t))
         for x in range(WIDTH):
             px[x, y] = color
-    draw = ImageDraw.Draw(image, "RGBA")
-    for cx, cy, scale in [(120, 180, 1.0), (540, 250, .8), (390, 115, .65)]:
-        r = int(48*scale)
-        for ox, oy, rr in [(-r, 8, r), (0, -r//3, int(r*1.2)), (r, 10, r)]:
-            draw.ellipse((cx+ox-rr, cy+oy-rr, cx+ox+rr, cy+oy+rr), fill=(255,255,255,210))
-    draw.ellipse((-180, 760, 470, 1330), fill=(65, 190, 112, 255))
-    draw.ellipse((260, 730, 900, 1320), fill=(38, 155, 92, 255))
-    draw.ellipse((80, 900, 650, 1450), fill=(125, 215, 105, 255))
-    for bx in (55, 640):
-        draw.rounded_rectangle((bx, 360, bx+18, 1080), radius=9, fill=(40,145,65,255), outline=(20,105,45,255), width=4)
-        for by in range(430, 1050, 115):
-            draw.line((bx, by, bx+18, by), fill=(165,220,95,255), width=5)
-            draw.ellipse((bx-35,by-45,bx+8,by-15), fill=(55,170,75,255))
-            draw.ellipse((bx+12,by-62,bx+65,by-30), fill=(70,185,80,255))
-    draw.ellipse((190, 615, 555, 1080), fill=(0,0,0,55))
-    draw.ellipse((220, 620, 510, 1030), fill=(247,247,242,255), outline=(35,45,48,255), width=10)
-    draw.ellipse((185, 760, 310, 990), fill=(25,30,34,255))
-    draw.ellipse((420, 760, 545, 990), fill=(25,30,34,255))
-    draw.ellipse((235, 385, 495, 690), fill=(248,248,242,255), outline=(35,45,48,255), width=10)
-    draw.ellipse((215, 365, 305, 465), fill=(25,30,34,255))
-    draw.ellipse((425, 365, 515, 465), fill=(25,30,34,255))
-    draw.ellipse((265, 470, 345, 575), fill=(25,30,34,255))
-    draw.ellipse((385, 470, 465, 575), fill=(25,30,34,255))
-    draw.ellipse((292, 495, 319, 535), fill=(255,255,255,255))
-    draw.ellipse((397, 495, 424, 535), fill=(255,255,255,255))
-    draw.ellipse((345, 565, 385, 595), fill=(25,25,25,255))
-    draw.arc((330, 570, 400, 635), 10, 170, fill=(45,35,35,255), width=7)
-    draw.ellipse((260, 575, 300, 605), fill=(255,150,155,170))
-    draw.ellipse((420, 575, 460, 605), fill=(255,150,155,170))
-    draw.rounded_rectangle((420, 825, 585, 875), radius=22, fill=(65,155,55,255), outline=(30,95,35,255), width=5)
-    draw.line((455, 835, 455, 865), fill=(175,220,110,255), width=5)
-    draw.rounded_rectangle((25, 28, 220, 82), radius=24, fill=(255,255,255,210))
-    draw.text((45, 40), f"ADEGAN {scene_no}/{total}", font=get_font(22, True), fill=(35,75,70,255))
-    draw.rounded_rectangle((24, HEIGHT-205, WIDTH-24, HEIGHT-22), radius=28, fill=(12,35,48,205))
-    font = get_font(27, True)
-    y = HEIGHT-180
-    for line in textwrap.wrap(narration.strip(), width=39)[:3]:
-        box = draw.textbbox((0,0), line, font=font)
-        draw.text(((WIDTH-(box[2]-box[0]))//2, y), line, font=font, fill=(255,255,255,255), stroke_width=1, stroke_fill=(0,0,0,255))
-        y += 39
+    for radius, alpha in [(190, 14), (140, 18), (95, 25)]:
+        draw.ellipse((470-radius, 135-radius, 470+radius, 135+radius),
+                     fill=(170, 190, 220, alpha))
+    draw.ellipse((415, 80, 525, 190), fill=(195, 204, 211, 225))
+    draw.polygon([(0, 690), (120, 490), (260, 700), (410, 520),
+                  (590, 720), (720, 540), (720, 1280), (0, 1280)],
+                 fill=(17, 28, 39, 255))
+    for y, alpha in [(700, 24), (820, 30), (940, 22)]:
+        draw.rectangle((0, y, WIDTH, y+95), fill=(170, 185, 195, alpha))
+    draw.polygon([(85, 680), (350, 470), (635, 680)],
+                 fill=(12, 17, 24, 255), outline=(70, 75, 82, 255))
+    draw.rectangle((145, 675, 575, 1080),
+                   fill=(20, 24, 29, 255), outline=(80, 78, 75, 255), width=5)
+    draw.rectangle((205, 760, 300, 900), fill=(113, 82, 49, 180),
+                   outline=(8, 10, 15, 255), width=8)
+    draw.rectangle((420, 760, 515, 900), fill=(90, 68, 48, 150),
+                   outline=(8, 10, 15, 255), width=8)
+    draw.rectangle((320, 850, 405, 1080), fill=(5, 8, 14, 255),
+                   outline=(72, 68, 65, 255), width=5)
+    for x, top in [(38, 560), (655, 520)]:
+        draw.line((x, top, x-18, 1120), fill=(5, 9, 14, 255), width=24)
+        for offset in range(0, 300, 75):
+            draw.line((x, top+offset, x-65, top+offset+65),
+                      fill=(5, 9, 14, 255), width=13)
+            draw.line((x, top+offset+25, x+58, top+offset+82),
+                      fill=(5, 9, 14, 255), width=12)
+    if scene_no % 3 != 1:
+        draw.ellipse((337, 770, 382, 835), fill=(2, 4, 9, 235))
+        draw.polygon([(340, 825), (380, 825), (405, 1010), (315, 1010)],
+                     fill=(2, 4, 9, 235))
+    for i in range(38):
+        x = (i * 137 + scene_no * 31) % WIDTH
+        y = (i * 193 + scene_no * 47) % HEIGHT
+        draw.ellipse((x, y, x+2, y+2), fill=(180, 190, 205, 85))
+    draw.rounded_rectangle((24, 26, 240, 78), radius=16,
+                           fill=(5, 8, 15, 205), outline=(120, 130, 145, 90))
+    draw.text((42, 40), f"JURNAL SEREM  |  {scene_no}/{total}",
+              font=get_font(18, True), fill=(215, 220, 228, 255))
+    draw.rounded_rectangle((24, HEIGHT-220, WIDTH-24, HEIGHT-24), radius=18,
+                           fill=(4, 7, 13, 220), outline=(100, 110, 125, 90))
+    font = get_font(25, True)
+    y = HEIGHT-190
+    for line in textwrap.wrap(narration.strip(), width=42)[:4]:
+        box = draw.textbbox((0, 0), line, font=font)
+        draw.text(((WIDTH-(box[2]-box[0]))//2, y), line, font=font,
+                  fill=(238, 239, 241, 255),
+                  stroke_width=1, stroke_fill=(0, 0, 0, 255))
+        y += 37
     image.save(output_path, format="JPEG", quality=92)
 
 
@@ -182,7 +197,9 @@ def render_job(job, supabase):
             asyncio.run(synthesize(narration, audio_path))
             run_ffmpeg([
                 "-loop", "1", "-framerate", str(FPS), "-i", str(image_path),
-                "-i", str(audio_path), "-c:v", "libx264", "-tune", "stillimage",
+                "-i", str(audio_path),
+                "-vf", "zoompan=z='min(zoom+0.00045,1.07)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=720x1280:fps=24,format=yuv420p",
+                "-c:v", "libx264", "-tune", "stillimage",
                 "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
                 "-shortest", "-movflags", "+faststart", str(video_path)
             ])
@@ -232,7 +249,7 @@ def render_job(job, supabase):
             "height": HEIGHT,
             "voice": VOICE,
             "voice_style": "energetic male, brighter pitch",
-            "visual_style": "3D cartoon API with local illustrated fallback",
+            "visual_style": "Indonesian 2D cinematic horror illustration with subtle camera motion",
             "audio": "edge-tts",
             "format": "video/mp4",
             "approved_for_publishing": bool(content.get("approved", False)),
@@ -278,7 +295,7 @@ def main():
         print(f"Rendered vertical MP4 saved for job {job_id}.")
         print(f"Supabase Storage: {BUCKET}/{render_metadata['storage_path']}")
         print(f"TTS voice: {VOICE}")
-        print("3D cartoon visuals and energetic Indonesian TTS rendered successfully.")
+        print("2D Indonesian horror illustrations, subtle camera motion, and Indonesian TTS rendered successfully.")
     except Exception as exc:
         supabase.table("autopilot_jobs").update({
             "status": "failed",
