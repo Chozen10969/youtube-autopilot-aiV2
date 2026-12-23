@@ -30,13 +30,13 @@ from youtube_token_store import save_refresh_token
 # KONFIGURASI DASAR
 # ============================================================
 st.set_page_config(
-    page_title="Jurnal Serem | Studio Produksi Horor",
+    page_title="Video Random Lucu | Studio Video Komedi",
     page_icon="🎬",
     layout="wide"
 )
 
-st.title("🕯️ Jurnal Serem")
-st.caption("Studio produksi cerita horor Indonesia · Shorts, serial bersambung, dan video panjang.")
+st.title("😂 Video Random Lucu")
+st.caption("Studio otomatis video lucu random · Komedi absurd, kejadian kocak, dan Shorts.")
 
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
 REDIRECT_URI_EXPECTED = (
@@ -246,7 +246,7 @@ def normalize_ai_project(data, topic, channel, style, duration, age):
                 continue
             storyboard.append({
                 "adegan": index + 1,
-                "visual": str(scene.get("visual", "Ilustrasi horor 2D sinematik dengan gerakan kamera halus")),
+                "visual": str(scene.get("visual", "Animasi komedi 2D berwarna cerah dengan gerakan ekspresif")),
                 "narasi": str(scene.get("narasi", "")),
                 "durasi_detik": max(
                     3, int(scene.get("durasi_detik", max(3, duration // 5)))
@@ -255,14 +255,14 @@ def normalize_ai_project(data, topic, channel, style, duration, age):
     if not storyboard:
         storyboard = [{
             "adegan": 1,
-            "visual": f"Ilustrasi horor 2D, latar {style}, tema {topic}",
+            "visual": f"Animasi komedi 2D cerah, latar {style}, tema {topic}",
             "narasi": script[:500],
             "durasi_detik": duration,
         }]
     return {
         "title": title[:100],
         "description": str(data.get("description", title)).strip(),
-        "tags": str(data.get("tags", "#JurnalSerem #CeritaMistis #HororIndonesia")),
+        "tags": str(data.get("tags", "#VideoRandomLucu #VideoLucu #Komedi")),
         "topic": topic,
         "duration": duration,
         "age": age,
@@ -299,18 +299,18 @@ def run_youtube_multi_agent(topic, channel, style, duration, age):
         os.environ[model_env_names[provider]] = cfg[f"{provider}_model"]
 
     prompt = f"""
-Buat paket produksi video YouTube cerita horor, misteri, dan mistis berbahasa Indonesia.
+Buat paket produksi video YouTube komedi random yang lucu dan menghibur dalam bahasa Indonesia.
 Topik: {topic}
 Nama channel: {channel}
 Gaya visual: {style}
 Durasi target: {duration} detik
 Target penonton: {age}
 
-Buat cerita orisinal yang mencekam dan atmosferik, dengan pembuka kuat dalam 5–10 detik, ketegangan bertahap, klimaks, dan akhir yang membekas. Gunakan nuansa horor Indonesia: kampung, kos-kosan, hutan, jembatan, transportasi malam, legenda daerah, dan misteri keluarga. Cerita harus fiktif/orisinal, bukan mengaku kejadian nyata. Hindari gore ekstrem dan jangan meniru karya berhak cipta.
+Buat sketsa komedi orisinal dengan hook lucu dalam 1–3 detik, situasi absurd yang mudah dipahami, eskalasi kelucuan, punchline kuat, dan ending menghibur. Variasikan tema: hewan bertingkah seperti manusia, salah paham, kejadian sehari-hari yang absurd, eksperimen kocak yang aman, benda seolah hidup, dan humor visual. Jangan membuat lelucon yang merendahkan kelompok tertentu, berbahaya, atau meniru karakter/karya berhak cipta.
 
-IDENTITAS JURNAL SEREM: serial horor Indonesia dengan karakter, lokasi, dan suasana konsisten. Utamakan ilustrasi 2D horor sinematik, bukan kartun anak atau visual ceria. Setiap adegan harus punya detail visual spesifik, komposisi, pencahayaan, cuaca, dan gerakan kamera.
+IDENTITAS VIDEO RANDOM LUCU: kanal hiburan berisi video komedi random yang ceria, ekspresif, dan mudah dibagikan. Utamakan visual animasi 2D bergerak atau ilustrasi komedi dengan ekspresi wajah jelas, warna cerah, gerakan kamera dinamis, dan aksi visual yang lucu.
 
-Jika durasi 30–120 detik: buat naskah padat untuk Shorts, hook cepat, dan akhiri cliffhanger bila bagian serial. Jika durasi 480–900 detik: buat video panjang 8–15 menit dengan 8–12 adegan, narasi lengkap sekitar 1.000–1.700 kata sesuai durasi, konflik berkembang, beberapa kejutan, klimaks, dan resolusi. Jangan memanjangkan cerita dengan pengulangan. Untuk serial, cantumkan nomor bagian dan kaitan cerita antarbagiannya.
+Jika durasi 30–120 detik: buat komedi Shorts dengan hook cepat dan punchline yang kuat. Jika durasi 480–900 detik: buat kompilasi/sketsa komedi 8–15 menit dengan 8–12 segmen lucu yang bervariasi. Hindari pengulangan dan pastikan setiap segmen punya momen lucu tersendiri.
 
 Kembalikan SATU objek JSON dengan struktur:
 {{
@@ -348,51 +348,91 @@ Jangan sertakan markdown atau teks di luar JSON.
 if "projects" not in st.session_state:
     st.session_state.projects = []
 TOPICS = [
-    "Rumah tua di ujung desa", "Penunggu jembatan", "Misteri kamar terkunci",
-    "Suara dari sumur tua", "Hutan terlarang", "Sosok di perjalanan malam",
-    "Legenda mistis Nusantara", "Pesan dari dunia lain",
+    "Kucing bertingkah seperti bos", "Ayam sok jago yang ketakutan", "Salah paham paling kocak",
+    "Orang panik karena hal sepele", "Hewan dan manusia bertukar peran", "Benda rumah tangga seolah hidup",
+    "Eksperimen lucu yang gagal", "Kejadian absurd di warung", "Robot belajar jadi manusia", "Kompilasi momen apes yang aman",
 ]
 
 
 def make_content(topic, channel, style, duration, age, idx=0):
-    seeds = {
-        "Rumah tua di ujung desa": "rumah kosong yang lampunya selalu menyala sendiri setiap tengah malam",
-        "Penunggu jembatan": "sosok misterius yang terlihat di jembatan saat kabut turun",
-        "Misteri kamar terkunci": "kamar lama yang terkunci puluhan tahun tetapi terdengar suara dari dalam",
-        "Suara dari sumur tua": "suara seseorang yang memanggil nama warga dari dasar sumur kering",
-        "Hutan terlarang": "jalan setapak di hutan yang selalu membawa orang kembali ke tempat semula",
-        "Sosok di perjalanan malam": "penumpang misterius yang menghilang sebelum kendaraan tiba",
-        "Legenda mistis Nusantara": "legenda mistis yang diceritakan turun-temurun di sebuah kampung",
-        "Pesan dari dunia lain": "pesan suara misterius dari nomor tak dikenal",
+    """Buat konsep komedi random; pilihan adegan diacak agar hasil tidak monoton."""
+    ideas = {
+        "Kucing bertingkah seperti bos": [
+            ("Kucing duduk di kursi kantor memakai dasi, mengetuk meja dengan kaki.", "Bos kucing memanggil semua karyawan. Agenda rapat hari ini cuma satu: siapa yang menghabiskan ikan terakhir?"),
+            ("Kucing menunjuk papan presentasi dengan grafik ikan yang terus naik.", "Presentasinya sangat serius. Sayangnya, semua grafik berakhir dengan gambar ikan."),
+            ("Kucing tertidur di atas laptop saat rapat berlangsung.", "Ketika ditanya pendapatnya, sang bos menjawab dengan dengkuran paling meyakinkan.")
+        ],
+        "Ayam sok jago yang ketakutan": [
+            ("Ayam berjalan gagah di halaman, dada dibusungkan.", "Ayam ini mengaku paling pemberani di kampung. Katanya, tidak ada yang bisa membuatnya takut."),
+            ("Bayangan balon kecil bergerak tertiup angin di belakang ayam.", "Sampai sebuah balon lewat. Sang jagoan langsung lupa cara berjalan."),
+            ("Ayam bersembunyi di balik sandal yang jauh lebih kecil.", "Sejak itu, gelar paling berani resmi diberikan kepada… sandal.")
+        ],
+        "Salah paham paling kocak": [
+            ("Dua teman berbicara serius di depan warung.", "Dia bilang, 'Aku sudah nunggu kamu dari tadi.' Temannya langsung merasa bersalah."),
+            ("Teman kedua menunjuk jam dinding dengan ekspresi dramatis.", "Ternyata yang ditunggu bukan orangnya, tapi promo mi instan yang tinggal satu menit."),
+            ("Keduanya berlari ke rak mi instan.", "Persahabatan memang penting. Tapi diskon mi instan ternyata lebih mendesak.")
+        ],
+        "Orang panik karena hal sepele": [
+            ("Seseorang mencari ponsel dengan panik sambil mengacak sofa.", "Ponselnya hilang! Rumah sudah dibongkar, bantal sudah diperiksa, semua orang ikut panik."),
+            ("Orang itu menelepon ponselnya sendiri memakai ponsel yang sedang dipegang.", "Dia akhirnya punya ide jenius: telepon nomor ponselnya."),
+            ("Ia terdiam melihat ponsel di tangannya.", "Kasus selesai. Detektifnya perlu libur panjang.")
+        ],
+        "Hewan dan manusia bertukar peran": [
+            ("Anjing santai di sofa sementara manusia memakai kalung dan duduk di lantai.", "Hari ini mereka bertukar peran. Anjing bekerja dari rumah, manusia menunggu jadwal jalan-jalan."),
+            ("Anjing memberikan tali ke manusia yang sedang rebahan.", "Jam jalan-jalan sudah tiba. Manusia malah pura-pura tidur."),
+            ("Anjing memasang ekspresi kecewa.", "Pemiliknya akhirnya sadar: ternyata yang paling susah dilatih itu manusia.")
+        ],
+        "Benda rumah tangga seolah hidup": [
+            ("Sapu berdiri sendiri di sudut ruangan dengan pose seperti penjaga.", "Sapu di rumah ini mulai mogok. Katanya, dia capek disuruh bersih-bersih sendirian."),
+            ("Kemoceng dan lap berkumpul seperti sedang rapat.", "Mereka menuntut bonus dan libur akhir pekan."),
+            ("Pemilik rumah datang membawa vacuum cleaner.", "Negosiasi langsung selesai. Semua alat kebersihan mendadak rajin.")
+        ],
+        "Eksperimen lucu yang gagal": [
+            ("Seseorang menyiapkan eksperimen sederhana dengan gelas dan kertas.", "Hari ini kita akan melakukan eksperimen paling mudah di dunia. Katanya."),
+            ("Kertas terbang dan membuat semua alat berantakan.", "Secara teori berhasil. Secara praktik, ruang tamu jadi korban."),
+            ("Orang itu tersenyum sambil memegang sapu.", "Kesimpulannya: eksperimen berikutnya dilakukan di luar rumah.")
+        ],
+        "Kejadian absurd di warung": [
+            ("Pelanggan berdiri serius di depan etalase warung.", "Seorang pelanggan memesan nasi goreng tanpa nasi. Penjualnya langsung butuh waktu untuk memproses."),
+            ("Penjual menatap pelanggan sambil mengangkat alis.", "Setelah berpikir keras, penjual bertanya: 'Jadi mau gorengannya saja atau mau ikut bingung?'"),
+            ("Pelanggan mengangguk dengan bangga.", "Akhirnya mereka sepakat: pesan es teh saja dulu.")
+        ],
+        "Robot belajar jadi manusia": [
+            ("Robot kecil mencoba meniru orang sedang tertawa.", "Robot ini diprogram untuk memahami manusia. Pelajaran pertamanya: cara tertawa."),
+            ("Robot tertawa terlalu lama sampai baterainya berkedip.", "Dia tertawa pada lelucon yang bahkan belum selesai."),
+            ("Robot menampilkan tulisan ERROR di wajah digitalnya.", "Kesimpulannya, memahami manusia ternyata butuh memori tak terbatas.")
+        ],
+        "Kompilasi momen apes yang aman": [
+            ("Seseorang berjalan penuh percaya diri lalu salah masuk pintu.", "Momen pertama: masuk dengan penuh gaya, keluar dengan penuh pertanyaan."),
+            ("Orang lain melambaikan tangan ke seseorang yang ternyata bukan temannya.", "Momen kedua: melambaikan tangan dengan semangat, lalu pura-pura sedang mengusir lalat."),
+            ("Seseorang mencari kacamata yang ternyata bertengger di kepala.", "Momen ketiga: pencarian besar berakhir di atas kepala sendiri.")
+        ]
     }
-    seed = seeds.get(topic, topic.lower())
-    endings = ["Jangan Menoleh", "Misteri yang Tak Terjawab", "Ada yang Mengikuti"]
-    title = f"{topic}: {endings[idx % len(endings)]}"
-    intro = f"Malam itu, suasana terasa jauh lebih sunyi dari biasanya. Tak seorang pun menyangka bahwa {seed}. Inilah kisah {topic.lower()} dari Jurnal Serem."
-    scenes = [
-        ("Suasana lokasi sunyi, gelap, berkabut, dan sinematik.", "Malam mulai turun. Tempat itu perlahan menjadi sunyi, seolah semua makhluk sedang menghindari sesuatu."),
-        (f"Visual sinematik: {seed}, cahaya redup dan bayangan panjang.", f"Awalnya semua terlihat biasa. Sampai muncul tanda pertama: {seed}."),
-        ("Pintu tua bergerak perlahan, lampu berkedip, kamera bergerak pelan.", "Suara itu terdengar lagi. Kali ini lebih dekat. Tidak ada seorang pun yang berani mencari sumbernya."),
-        ("Siluet samar muncul di ujung lorong berkabut.", "Saat keberanian akhirnya terkumpul, sebuah sosok tampak berdiri di kejauhan. Diam. Seolah sedang menunggu."),
-        ("Kamera perlahan mendekat lalu berhenti mendadak.", "Satu langkah terdengar dari belakang. Ketika menoleh, tempat itu kosong. Tetapi suara napas masih terdengar."),
-        ("Lokasi kembali kosong, satu lampu padam, lalu fade to black.", "Sejak malam itu, tak ada yang berani melewati tempat tersebut sendirian. Dan sampai sekarang, misterinya belum terpecahkan."),
-    ]
-    count = max(3, min(len(scenes), math.ceil(duration / 15)))
+    topic = topic if topic in ideas else list(ideas)[idx % len(ideas)]
+    scenes = ideas[topic][:]
+    # Acak urutan tema yang dipilih, tetapi pertahankan alur setup-punchline di dalam sketsa.
+    title_options = ["Plot Twist Paling Absurd", "Kok Bisa Begini?!", "Ketika Logika Sedang Libur", "Hari Ini Ada-Ada Saja"]
+    title = f"{topic}: {title_options[idx % len(title_options)]}"
     storyboard = []
-    for i in range(count):
-        visual, narration = scenes[i]
-        storyboard.append({"adegan": i + 1, "visual": f"{visual} Gaya visual: {style}", "narasi": narration, "durasi_detik": max(3, duration // count)})
-    script = intro + "\n\n" + "\n\n".join(s["narasi"] for s in storyboard)
+    count = min(len(scenes), max(3, math.ceil(duration / 15)))
+    for i, (visual, narration) in enumerate(scenes[:count]):
+        storyboard.append({
+            "adegan": i + 1,
+            "visual": f"{visual} Gaya visual: {style}. Animasi 2D ekspresif, warna cerah, gerakan lucu.",
+            "narasi": narration,
+            "durasi_detik": max(3, duration // count)
+        })
+    intro = f"Siap-siap ketawa! Ini dia: {topic.lower()}."
+    script = intro + "\\n\\n" + "\\n\\n".join(s["narasi"] for s in storyboard)
     return {
-        "title": title,
-        "description": f"{title}. Cerita horor dan misteri dari {channel}. Cerita fiksi untuk hiburan.",
-        "tags": "#JurnalSerem #CeritaMistis #CeritaHoror #HororIndonesia #Misteri",
+        "title": title[:100],
+        "description": f"{title}. Video komedi random dari {channel}. Tonton sampai akhir untuk punchline-nya!",
+        "tags": "#VideoRandomLucu #VideoLucu #Komedi #Humor #Shorts",
         "topic": topic, "duration": duration, "age": age, "style": style,
         "script": script, "lyric": "", "storyboard": storyboard,
         "status": "Menunggu persetujuan", "approved": False,
         "created": date.today().isoformat()
     }
-
 
 
 def analyze_video_for_shorts(video_path, mime_type, api_key, max_clips=5):
@@ -535,7 +575,7 @@ def create_shorts_package(source_path, clips, output_zip):
 # ============================================================
 with st.sidebar:
     st.header("Pengaturan channel")
-    channel = st.text_input("Nama channel", "Jurnal Serem")
+    channel = st.text_input("Nama channel", "Video Random Lucu")
     style = st.selectbox(
         "Konsep visual",
         [
@@ -561,8 +601,8 @@ tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
 ])
 
 with tab1:
-    st.subheader("Generator cerita horor & mistis")
-    st.caption("Strategi channel: 3–5 Shorts per minggu untuk jangkauan, ditambah 1–2 cerita panjang 8–15 menit untuk membangun jam tayang dan komunitas.")
+    st.subheader("Generator video random lucu")
+    st.caption("Buat video komedi random yang bervariasi; setiap generate menghasilkan ide dan punchline baru untuk Shorts maupun video panjang.")
     col1, col2, col3 = st.columns(3)
     with col1:
         target = st.selectbox("Jumlah konsep hari ini", [1, 2, 3])
@@ -694,7 +734,7 @@ with tab2:
                 st.error("File JSON tidak dapat dibaca.")
 
 with tab3:
-    st.subheader("Render video Jurnal Serem")
+    st.subheader("Render video random lucu")
     if not st.session_state.projects:
         st.warning("Buat proyek terlebih dahulu.")
     else:
@@ -720,18 +760,12 @@ with tab3:
             if st.button("🎬 Render MP4", type="primary"):
                 output_path = None
                 try:
-                    width, height, fps = 1280, 720, 12
+                    width, height, fps = 720, 1280, 12
                     total_frames = min(900, project["duration"] * fps)
                     texts = [
                         scene["narasi"] for scene in project["storyboard"]
                     ]
-                    palette = [
-                        (10, 15, 28),
-                        (20, 22, 34),
-                        (18, 28, 31),
-                        (31, 24, 35),
-                        (25, 20, 24)
-                    ]
+                    palette = [(255, 225, 130), (160, 225, 255), (255, 180, 205), (190, 245, 180), (220, 190, 255)]
 
                     output = tempfile.NamedTemporaryFile(
                         delete=False,
@@ -784,13 +818,13 @@ with tab3:
                                         x - radius, y - radius,
                                         x + radius, y + radius
                                     ),
-                                    fill=(105, 115, 135)
+                                    fill=(255, 255, 255)
                                 )
 
                             draw.rounded_rectangle(
-                                (90, 190, 1190, 520),
+                                (45, 390, 675, 880),
                                 radius=45,
-                                fill=(8, 11, 18)
+                                fill=(255, 255, 255)
                             )
                             scene_text = texts[scene_index]
                             bbox = draw.multiline_textbbox(
@@ -804,22 +838,22 @@ with tab3:
                             draw.multiline_text(
                                 (
                                     (width - text_width) // 2,
-                                    350 - text_height // 2
+                                    635 - text_height // 2
                                 ),
                                 scene_text,
                                 font=big_font,
-                                fill=(226, 229, 235),
+                                fill=(35, 35, 45),
                                 align="center"
                             )
                             draw.text(
-                                (90, 75),
+                                (45, 100),
                                 project["title"][:55],
                                 font=small_font,
                                 fill=(255, 255, 255)
                             )
                             draw.text(
-                                (90, 630),
-                                channel + " • Cerita Horor & Misteri",
+                                (45, 1160),
+                                channel + " • Hiburan & Komedi",
                                 font=small_font,
                                 fill=(255, 255, 255)
                             )
@@ -834,7 +868,7 @@ with tab3:
                     st.download_button(
                         "⬇️ Unduh video MP4",
                         video_bytes,
-                        file_name="jurnal-serem.mp4",
+                        file_name="video-random-lucu.mp4",
                         mime="video/mp4"
                     )
                     st.success("Render selesai. Periksa video sebelum upload.")
@@ -845,7 +879,7 @@ with tab3:
                         os.remove(output_path)
 
 with tab5:
-    st.subheader("🤖 Produksi konten dengan Smart Multi-AI")
+    st.subheader("🤖 Produksi video lucu dengan Smart Multi-AI")
     st.caption(
         "Router memilih AI utama dan berpindah otomatis ke AI cadangan jika diperlukan. "
         "Hasilnya menjadi satu proyek untuk diperiksa."
@@ -948,7 +982,7 @@ with tab6:
                         st.download_button(
                             "⬇️ Unduh semua Shorts + subtitle",
                             package.read(),
-                            file_name="jurnal-serem-shorts.zip",
+                            file_name="video-random-lucu-shorts.zip",
                             mime="application/zip",
                             use_container_width=True
                         )
@@ -964,7 +998,7 @@ with tab4:
     st.subheader("Panduan dan batasan")
     st.markdown("""
 **Alur kerja**
-1. Buat cerita horor atau misteri di Generator Harian.
+1. Buat video lucu atau misteri di Generator Harian.
 2. Periksa dan setujui konten.
 3. Render video MP4.
 4. Hubungkan akun Google pada bagian Upload YouTube di bawah.
@@ -975,7 +1009,7 @@ with tab4:
 - Tab AI Multi-Agent menggunakan urutan Claude (DataByte) → Gemini → OpenRouter. OpenAI API tidak diperlukan.
 - Renderer otomatis memakai ilustrasi horor 2D dan gerakan kamera halus, disertai narasi TTS. Ini belum merupakan animasi karakter 2D frame-by-frame.
 - AI Agent membuat naskah dan storyboard; ilustrasi adegan dibuat saat proses render.
-- Untuk cerita horor Jurnal Serem, pastikan setelan audiens YouTube sesuai dengan target penonton dan isi video.
+- Untuk video lucu Jurnal Serem, pastikan setelan audiens YouTube sesuai dengan target penonton dan isi video.
 """)
 
 
