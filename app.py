@@ -216,7 +216,6 @@ def get_ai_config():
         "claude": ("claude_api_key", "claude_model", "anthropic/claude-sonnet-5.5"),
         "gemini": ("gemini_api_key", "gemini_model", "gemini-2.5-flash"),
         "openrouter": ("openrouter_api_key", "openrouter_model", "openrouter/free"),
-        "groq": ("groq_api_key", "groq_model", "openai/gpt-oss-20b"),
     }
     result = {}
     for provider, (key_name, model_name, default_model) in providers.items():
@@ -281,13 +280,11 @@ def run_youtube_multi_agent(topic, channel, style, duration, age):
         "claude": "CLAUDE_API_KEY",
         "gemini": "GEMINI_API_KEY",
         "openrouter": "OPENROUTER_API_KEY",
-        "groq": "GROQ_API_KEY",
     }
     model_env_names = {
         "claude": "CLAUDE_MODEL",
         "gemini": "GEMINI_MODEL",
         "openrouter": "OPENROUTER_MODEL",
-        "groq": "GROQ_MODEL",
     }
     for provider, env_name in env_names.items():
         key = cfg[f"{provider}_api_key"]
@@ -802,8 +799,7 @@ with tab5:
             "Claude (DataByte) tersedia": bool(ai_cfg["claude_api_key"]),
             "Gemini tersedia": bool(ai_cfg["gemini_api_key"]),
             "OpenRouter tersedia": bool(ai_cfg["openrouter_api_key"]),
-            "Groq tersedia": bool(ai_cfg["groq_api_key"]),
-            "Urutan utama": "Claude (DataByte) → Gemini → OpenRouter → Groq",
+            "Urutan utama": "Claude (DataByte) → Gemini → OpenRouter",
         })
 
 
@@ -819,7 +815,7 @@ with tab4:
 
 **Catatan**
 - Proyek masih tersimpan di sesi browser. Unduh cadangan JSON secara berkala.
-- Tab AI Multi-Agent menggunakan urutan Gemini → OpenRouter → Groq. OpenAI API tidak diperlukan.
+- Tab AI Multi-Agent menggunakan urutan Claude (DataByte) → Gemini → OpenRouter. OpenAI API tidak diperlukan.
 - Render saat ini masih berupa slide sederhana, belum merender karakter 3D atau audio.
 - AI Agent membuat storyboard/deskripsi visual; belum menghasilkan aset animasi 3D secara langsung.
 - Tandai video sebagai “Dibuat untuk Anak-anak” jika memang ditujukan untuk anak.
