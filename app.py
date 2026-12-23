@@ -620,18 +620,20 @@ def create_shorts_package(source_path, clips, output_zip):
 # HIGGSFIELD AI VIDEO GENERATION
 # ============================================================
 def get_higgsfield_credentials():
-    """Read a complete Higgsfield API key, or the legacy Key ID + Secret pair."""
+    """Read Higgsfield credentials from Streamlit Secrets."""
     cfg = st.secrets.get("higgsfield", {})
 
-    # The current Open Higgsfield console provides one complete API key.
-    # Prefer it over any older split credentials that may be stale.
-    complete_key = str(cfg.get("api_key", st.secrets.get("HF_API_KEY", ""))).strip()
-    if complete_key:
-        return complete_key, ""
+    # SDK supports either HF_KEY="KEY_ID:KEY_SECRET" or separate variables.
+    combined = str(cfg.get("api_key", st.secrets.get("HF_KEY", ""))).strip()
+    if combined and ":" in combined:
+        return combined, ""
 
-    # Backward compatibility with consoles/configurations exposing two values.
-    key_id = str(cfg.get("api_key_id", st.secrets.get("HF_API_KEY_ID", ""))).strip()
-    key_secret = str(cfg.get("api_key_secret", st.secrets.get("HF_API_KEY_SECRET", ""))).strip()
+    key_id = str(
+        cfg.get("api_key_id", st.secrets.get("HF_API_KEY", st.secrets.get("HF_API_KEY_ID", "")))
+    ).strip()
+    key_secret = str(
+        cfg.get("api_key_secret", st.secrets.get("HF_API_SECRET", st.secrets.get("HF_API_KEY_SECRET", "")))
+    ).strip()
     return key_id, key_secret
 
 
@@ -640,14 +642,26 @@ def generate_higgsfield_scene(
     aspect_ratio="9:16", bitrate_mode="high", output_format="mp4",
     generate_audio=True
 ):
-    """Submit one Seedance 2.6 text-to-video request and wait for completion."""
-    auth_credential = key_id if not key_secret else f"{key_id}:{key_secret}"
-    headers = {
-        "Authorization": f"Key {auth_credential}",
-        "Content-Type": "application/json",
-    }
-    endpoint = "https://api.higgsfield.ai/bytedance/seedance-2.6/text-to-video"
-    payload = {
+    """Generate one Seedance 2.6 clip using the official Higgsfield Python SDK."""
+    import higgsfield_client
+
+    # The SDK reads credentials from environment variables.
+    if key_secret:
+        os.environ.pop("HF_KEY", None)
+        os.environ["HF_API_KEY"] = key_id
+        os.environ["HF_API_SECRET"] = key_secret
+    else:
+        if ":" not in key_id:
+            raise RuntimeError(
+                "Format API key Higgsfield tidak lengkap. Isi api_key_id dan "
+                "api_key_secret, atau api_key dengan format KEY_ID:KEY_SECRET."
+            )
+        os.environ["HF_KEY"] = key_id
+        os.environ.pop("HF_API_KEY", None)
+        os.environ.pop("HF_API_SECRET", None)
+
+    endpoint = "bytedance/seedance-2.6/text-to-video"
+    arguments = {
         "prompt": prompt,
         "duration": int(duration),
         "resolution": resolution,
@@ -656,34 +670,47 @@ def generate_higgsfield_scene(
         "output_format": output_format,
         "generate_audio": bool(generate_audio),
     }
-    response = requests.post(endpoint, headers=headers, json=payload, timeout=120)
-    if not response.ok:
-        raise RuntimeError(f"Higgsfield submit gagal (HTTP {response.status_code}): {response.text[:700]}")
-    job = response.json()
-    status_url = job.get("status_url")
-    if not status_url:
-        raise RuntimeError("Higgsfield tidak mengembalikan status_url.")
-    delay = 2.0
-    deadline = time.time() + 900
-    while time.time() < deadline:
-        time.sleep(delay)
-        check = requests.get(status_url, headers=headers, timeout=45)
-        if not check.ok:
-            raise RuntimeError(f"Gagal memeriksa status Higgsfield (HTTP {check.status_code}): {check.text[:500]}")
-        result = check.json()
-        status = str(result.get("status", "")).lower()
-        if status == "completed":
-            video_url = (result.get("video") or {}).get("url")
-            if not video_url:
-                raise RuntimeError("Higgsfield selesai tetapi URL video tidak ditemukan.")
-            media = requests.get(video_url, timeout=180)
-            media.raise_for_status()
-            return media.content
-        if status in {"failed", "nsfw", "canceled"}:
-            raise RuntimeError(f"Generasi Higgsfield berakhir dengan status: {status}. {result.get('error', '')}")
-        delay = min(delay * 1.5, 10.0)
-    raise TimeoutError("Generasi Higgsfield belum selesai setelah 15 menit.")
 
+    try:
+        result = higgsfield_client.subscribe(endpoint, arguments=arguments)
+    except Exception as exc:
+        message = str(exc)
+        if "401" in message or "Invalid credentials" in message:
+            raise RuntimeError(
+                "Higgsfield menolak API Key/Secret (401). Periksa pasangan "
+                "api_key_id dan api_key_secret di Streamlit Secrets."
+            ) from exc
+        raise RuntimeError(f"SDK Higgsfield gagal: {message[:700]}") from exc
+
+    # The SDK returns the completed response. Handle common video result shapes.
+    video_url = None
+    if isinstance(result, dict):
+        video = result.get("video")
+        if isinstance(video, dict):
+            video_url = video.get("url")
+        elif isinstance(video, str):
+            video_url = video
+        if not video_url:
+            videos = result.get("videos")
+            if isinstance(videos, list) and videos:
+                first = videos[0]
+                video_url = first.get("url") if isinstance(first, dict) else first
+        if not video_url:
+            outputs = result.get("outputs") or result.get("results")
+            if isinstance(outputs, list) and outputs:
+                first = outputs[0]
+                if isinstance(first, dict):
+                    video_url = first.get("url") or (first.get("video") or {}).get("url")
+
+    if not video_url:
+        raise RuntimeError(
+            "SDK Higgsfield berhasil merespons, tetapi URL video tidak ditemukan. "
+            "Periksa struktur hasil SDK di log aplikasi."
+        )
+
+    media = requests.get(video_url, timeout=180)
+    media.raise_for_status()
+    return media.content
 
 def create_higgsfield_shorts(project, key_id, key_secret, seconds_per_scene=5, resolution="720p", aspect_ratio="9:16", bitrate_mode="high", output_format="mp4", generate_audio=True):
     """Generate each storyboard scene and join the returned clips into one vertical MP4."""
