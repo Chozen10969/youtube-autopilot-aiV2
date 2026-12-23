@@ -218,7 +218,7 @@ def get_ai_config():
     cfg = st.secrets.get("ai", {})
     providers = {
         "claude": ("claude_api_key", "claude_model", "anthropic/claude-sonnet-5.5"),
-        "gemini": ("gemini_api_key", "gemini_model", "gemini-2.5-flash"),
+        "gemini": ("gemini_api_key", "gemini_model", "gemini-3.8-flash"),
         "openrouter": ("openrouter_api_key", "openrouter_model", "openrouter/free"),
     }
     result = {}
@@ -347,7 +347,6 @@ Jangan sertakan markdown atau teks di luar JSON.
 # ============================================================
 if "projects" not in st.session_state:
     st.session_state.projects = []
-
 TOPICS = [
     "Rumah tua di ujung desa", "Penunggu jembatan", "Misteri kamar terkunci",
     "Suara dari sumur tua", "Hutan terlarang", "Sosok di perjalanan malam",
@@ -467,7 +466,7 @@ Waktu subtitle relatif terhadap awal klip. Maksimal 12 cue subtitle per klip. Wa
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2}
     }
     generated = requests.post(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "https://generativelanguage.googleapis.com/v1/models/gemini-3.8-flash:generateContent",
         params={"key": api_key}, json=body, timeout=900
     )
     generated.raise_for_status()
@@ -697,8 +696,7 @@ with tab2:
 with tab3:
     st.subheader("Render video Jurnal Serem")
     if not st.session_state.projects:
-        st.warning("Buat proyek terlebih dahulu.")
-    else:
+        st.warning("Buat proyek terlebih dahulu.")    else:
         choices = [
             f"{i + 1}. {p['title']} — {p['status']}"
             for i, p in enumerate(st.session_state.projects)
@@ -1047,8 +1045,7 @@ else:
     video_file = st.file_uploader(
         "Pilih video MP4 untuk diupload",
         type=["mp4"],
-        key="yt_video_file"
-    )
+        key="yt_video_file"    )
 
     video_title = st.text_input(
         "Judul video",
