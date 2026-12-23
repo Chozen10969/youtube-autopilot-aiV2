@@ -258,7 +258,7 @@ def normalize_ai_project(data, topic, channel, style, duration, age):
     return {
         "title": title[:100],
         "description": str(data.get("description", title)).strip(),
-        "tags": str(data.get("tags", "#EdukasiAnak #BelajarSambilBermain")),
+        "tags": str(data.get("tags", "#JurnalSerem #CeritaMistis #HororIndonesia")),
         "topic": topic,
         "duration": duration,
         "age": age,
@@ -295,16 +295,14 @@ def run_youtube_multi_agent(topic, channel, style, duration, age):
         os.environ[model_env_names[provider]] = cfg[f"{provider}_model"]
 
     prompt = f"""
-Buat paket produksi video YouTube edukasi anak berbahasa Indonesia.
+Buat paket produksi video YouTube cerita horor, misteri, dan mistis berbahasa Indonesia.
 Topik: {topic}
 Nama channel: {channel}
 Gaya visual: {style}
 Durasi target: {duration} detik
-Usia penonton: {age}
+Target penonton: {age}
 
-Buat naskah orisinal, ramah anak, faktual untuk materi sederhana, tanpa
-klaim berbahaya. Gunakan karakter kartun 3D orisinal. Jangan meniru
-karakter, lagu, merek, atau karya berhak cipta yang sudah dikenal.
+Buat cerita orisinal yang mencekam dan atmosferik, dengan pembuka menarik, ketegangan bertahap, klimaks, dan akhir kuat. Gunakan nuansa horor Indonesia seperti rumah angker, misteri desa, suara aneh, legenda lokal, dan kejadian gaib fiktif. Hindari gore ekstrem dan jangan mengklaim kisah fiksi sebagai fakta nyata. Gunakan visual sinematik orisinal dan jangan meniru karya berhak cipta.
 
 Kembalikan SATU objek JSON dengan struktur:
 {{
@@ -343,106 +341,48 @@ if "projects" not in st.session_state:
     st.session_state.projects = []
 
 TOPICS = [
-    "Berhitung 1–10", "Warna", "Hewan", "Bentuk",
-    "Alfabet", "Kebiasaan baik", "Kebersihan"
+    "Rumah tua di ujung desa", "Penunggu jembatan", "Misteri kamar terkunci",
+    "Suara dari sumur tua", "Hutan terlarang", "Sosok di perjalanan malam",
+    "Legenda mistis Nusantara", "Pesan dari dunia lain",
 ]
 
 
 def make_content(topic, channel, style, duration, age, idx=0):
-    titles = {
-        "Berhitung 1–10": "Ayo Berhitung 1 sampai 10!",
-        "Warna": "Belajar Mengenal Warna",
-        "Hewan": "Mengenal Hewan yang Lucu",
-        "Bentuk": "Ayo Kenali Bentuk Geometri",
-        "Alfabet": "Bernyanyi Mengenal Alfabet",
-        "Kebiasaan baik": "Ayo Belajar Kebiasaan Baik",
-        "Kebersihan": "Ayo Jaga Kebersihan"
+    seeds = {
+        "Rumah tua di ujung desa": "rumah kosong yang lampunya selalu menyala sendiri setiap tengah malam",
+        "Penunggu jembatan": "sosok misterius yang terlihat di jembatan saat kabut turun",
+        "Misteri kamar terkunci": "kamar lama yang terkunci puluhan tahun tetapi terdengar suara dari dalam",
+        "Suara dari sumur tua": "suara seseorang yang memanggil nama warga dari dasar sumur kering",
+        "Hutan terlarang": "jalan setapak di hutan yang selalu membawa orang kembali ke tempat semula",
+        "Sosok di perjalanan malam": "penumpang misterius yang menghilang sebelum kendaraan tiba",
+        "Legenda mistis Nusantara": "legenda mistis yang diceritakan turun-temurun di sebuah kampung",
+        "Pesan dari dunia lain": "pesan suara misterius dari nomor tak dikenal",
     }
-    examples = {
-        "Berhitung 1–10": [f"Angka {i}, ayo sebut bersama!" for i in range(1, 11)],
-        "Warna": [
-            "Merah seperti apel", "Kuning seperti matahari",
-            "Biru seperti langit", "Hijau seperti daun",
-            "Ungu seperti bunga"
-        ],
-        "Hewan": [
-            "Kucing berkata meong", "Anjing berkata guk-guk",
-            "Sapi berkata moo", "Bebek berkata kwek-kwek",
-            "Burung bernyanyi cip-cip"
-        ],
-        "Bentuk": [
-            "Lingkaran seperti roda", "Persegi punya empat sisi sama",
-            "Segitiga punya tiga sisi",
-            "Persegi panjang seperti buku"
-        ],
-        "Alfabet": [
-            "A, B, C, ayo bernyanyi", "D, E, F, belajar lagi",
-            "G, H, I, pintar setiap hari", "J, K, L, hore!"
-        ],
-        "Kebiasaan baik": [
-            "Ucapkan tolong saat meminta", "Ucapkan terima kasih",
-            "Berbagi dengan teman", "Minta maaf jika bersalah"
-        ],
-        "Kebersihan": [
-            "Cuci tangan dengan sabun", "Buang sampah di tempatnya",
-            "Sikat gigi pagi dan malam", "Mandi agar tubuh bersih"
-        ]
-    }
-    lyrics = {
-        "Berhitung 1–10": (
-            "Satu, dua, tiga, mari berhitung bersama! Empat, lima, enam, "
-            "kita belajar dengan riang! Tujuh, delapan, sembilan, sepuluh! "
-            "Hore, kita berhasil!"
-        ),
-        "Warna": "Merah, kuning, biru, hijau, warna indah di sekitarku!",
-        "Hewan": "Ayo kenali hewan, suara mereka menyenangkan!",
-        "Bentuk": "Lingkaran, persegi, segitiga, bentuk di sekitar kita!",
-        "Alfabet": "A B C D E F G, ayo belajar alfabet lagi!",
-        "Kebiasaan baik": "Tolong, maaf, terima kasih, kata baik setiap hari!",
-        "Kebersihan": "Bersih, sehat, hati gembira, jaga kebersihan bersama!"
-    }
-
-    lines = examples[topic]
-    title = titles[topic] if idx == 0 else titles[topic] + " Bersama!"
-    intro = (
-        f"Halo teman-teman! Selamat datang di {channel}. "
-        f"Hari ini kita belajar {topic.lower()}. Yuk, mulai!"
-    )
-    outro = "Hebat sekali! Terima kasih sudah belajar bersama. Sampai jumpa!"
-    lyric = lyrics[topic]
-    script = (
-        intro + "\n\n" + "\n".join(lines)
-        + "\n\nLagu:\n" + lyric + "\n\n" + outro
-    )
-    scene_count = max(3, min(8, math.ceil(duration / 15)))
+    seed = seeds.get(topic, topic.lower())
+    endings = ["Jangan Menoleh", "Misteri yang Tak Terjawab", "Ada yang Mengikuti"]
+    title = f"{topic}: {endings[idx % len(endings)]}"
+    intro = f"Malam itu, suasana terasa jauh lebih sunyi dari biasanya. Tak seorang pun menyangka bahwa {seed}. Inilah kisah {topic.lower()} dari Jurnal Serem."
+    scenes = [
+        ("Suasana lokasi sunyi, gelap, berkabut, dan sinematik.", "Malam mulai turun. Tempat itu perlahan menjadi sunyi, seolah semua makhluk sedang menghindari sesuatu."),
+        (f"Visual sinematik: {seed}, cahaya redup dan bayangan panjang.", f"Awalnya semua terlihat biasa. Sampai muncul tanda pertama: {seed}."),
+        ("Pintu tua bergerak perlahan, lampu berkedip, kamera bergerak pelan.", "Suara itu terdengar lagi. Kali ini lebih dekat. Tidak ada seorang pun yang berani mencari sumbernya."),
+        ("Siluet samar muncul di ujung lorong berkabut.", "Saat keberanian akhirnya terkumpul, sebuah sosok tampak berdiri di kejauhan. Diam. Seolah sedang menunggu."),
+        ("Kamera perlahan mendekat lalu berhenti mendadak.", "Satu langkah terdengar dari belakang. Ketika menoleh, tempat itu kosong. Tetapi suara napas masih terdengar."),
+        ("Lokasi kembali kosong, satu lampu padam, lalu fade to black.", "Sejak malam itu, tak ada yang berani melewati tempat tersebut sendirian. Dan sampai sekarang, misterinya belum terpecahkan."),
+    ]
+    count = max(3, min(len(scenes), math.ceil(duration / 15)))
     storyboard = []
-    for i in range(scene_count):
-        storyboard.append({
-            "adegan": i + 1,
-            "visual": (
-                f"Karakter orisinal ramah, latar {style}, "
-                f"objek edukasi: {topic.lower()}"
-            ),
-            "narasi": lines[i % len(lines)],
-            "durasi_detik": max(3, duration // scene_count)
-        })
-
+    for i in range(count):
+        visual, narration = scenes[i]
+        storyboard.append({"adegan": i + 1, "visual": f"{visual} Gaya visual: {style}", "narasi": narration, "durasi_detik": max(3, duration // count)})
+    script = intro + "\n\n" + "\n\n".join(s["narasi"] for s in storyboard)
     return {
         "title": title,
-        "description": (
-            f"{title} — video edukasi anak tentang {topic.lower()}. "
-            f"Belajar sambil bermain bersama {channel}."
-        ),
-        "tags": "#LaguAnak #BelajarAnak #EdukasiAnak #AnimasiAnak",
-        "topic": topic,
-        "duration": duration,
-        "age": age,
-        "style": style,
-        "script": script,
-        "lyric": lyric,
-        "storyboard": storyboard,
-        "status": "Menunggu persetujuan",
-        "approved": False,
+        "description": f"{title}. Cerita horor dan misteri dari {channel}. Cerita fiksi untuk hiburan.",
+        "tags": "#JurnalSerem #CeritaMistis #CeritaHoror #HororIndonesia #Misteri",
+        "topic": topic, "duration": duration, "age": age, "style": style,
+        "script": script, "lyric": "", "storyboard": storyboard,
+        "status": "Menunggu persetujuan", "approved": False,
         "created": date.today().isoformat()
     }
 
@@ -452,18 +392,19 @@ def make_content(topic, channel, style, duration, age, idx=0):
 # ============================================================
 with st.sidebar:
     st.header("Pengaturan channel")
-    channel = st.text_input("Nama channel", "Dunia Ceria Anak")
+    channel = st.text_input("Nama channel", "Jurnal Serem")
     style = st.selectbox(
         "Konsep visual",
         [
-            "Konsep animasi 3D ceria",
-            "Kartun warna-warni",
-            "Edukatif sederhana"
+            "Horor sinematik gelap",
+            "Misteri desa berkabut",
+            "Suasana rumah tua angker",
+            "Ilustrasi 2D bergerak bernuansa horor"
         ]
     )
     st.caption(
-        "Gunakan karakter dan musik orisinal. Hindari meniru karakter, "
-        "lagu, atau merek terkenal."
+        "Bangun suasana misterius dengan visual dan cerita orisinal. Hindari "
+        "meniru film, karakter, atau karya berhak cipta."
     )
 
 tab1, tab2, tab3, tab4, tab5 = st.tabs([
@@ -475,7 +416,7 @@ tab1, tab2, tab3, tab4, tab5 = st.tabs([
 ])
 
 with tab1:
-    st.subheader("Rencana produksi harian")
+    st.subheader("Generator cerita horor & mistis")
     col1, col2, col3 = st.columns(3)
     with col1:
         target = st.selectbox("Jumlah konsep hari ini", [1, 2, 3])
@@ -488,8 +429,8 @@ with tab1:
         )
     with col3:
         age = st.selectbox(
-            "Usia penonton",
-            ["2–4 tahun", "4–6 tahun", "6–8 tahun"]
+            "Target penonton",
+            ["Remaja dan dewasa (13+)", "Dewasa (18+)", "Penonton umum"]
         )
 
     chosen = st.multiselect(
@@ -554,7 +495,8 @@ with tab2:
                     height=180,
                     key=f"script_{idx}"
                 )
-                st.write("**Lirik konsep (belum berupa audio):**", project["lyric"])
+                if project.get("lyric"):
+                    st.write("**Teks tambahan:**", project["lyric"])
                 st.dataframe(project["storyboard"], use_container_width=True)
 
                 left, right = st.columns(2)
@@ -606,7 +548,7 @@ with tab2:
                 st.error("File JSON tidak dapat dibaca.")
 
 with tab3:
-    st.subheader("Render video MP4 sederhana")
+    st.subheader("Render video Jurnal Serem")
     if not st.session_state.projects:
         st.warning("Buat proyek terlebih dahulu.")
     else:
@@ -627,8 +569,8 @@ with tab3:
             )
         else:
             st.caption(
-                "Video berupa slide animasi teks dan bentuk bergerak. "
-                "Belum termasuk karakter 3D, suara, atau musik."
+                "Video berupa slide animasi teks dan visual sederhana bernuansa horor. "
+                "Belum termasuk narator atau animasi karakter 2D penuh."
             )
             if st.button("🎬 Render MP4", type="primary"):
                 output_path = None
@@ -732,7 +674,7 @@ with tab3:
                             )
                             draw.text(
                                 (90, 630),
-                                channel + " • Belajar sambil bermain",
+                                channel + " • Cerita Horor & Misteri",
                                 font=small_font,
                                 fill=(255, 255, 255)
                             )
@@ -747,7 +689,7 @@ with tab3:
                     st.download_button(
                         "⬇️ Unduh video MP4",
                         video_bytes,
-                        file_name="video-anak.mp4",
+                        file_name="jurnal-serem.mp4",
                         mime="video/mp4"
                     )
                     st.success("Render selesai. Periksa video sebelum upload.")
@@ -807,7 +749,7 @@ with tab4:
     st.subheader("Panduan dan batasan")
     st.markdown("""
 **Alur kerja**
-1. Buat konsep konten di Generator Harian.
+1. Buat cerita horor atau misteri di Generator Harian.
 2. Periksa dan setujui konten.
 3. Render video MP4.
 4. Hubungkan akun Google pada bagian Upload YouTube di bawah.
@@ -818,7 +760,7 @@ with tab4:
 - Tab AI Multi-Agent menggunakan urutan Claude (DataByte) → Gemini → OpenRouter. OpenAI API tidak diperlukan.
 - Render saat ini masih berupa slide sederhana, belum merender karakter 3D atau audio.
 - AI Agent membuat storyboard/deskripsi visual; belum menghasilkan aset animasi 3D secara langsung.
-- Tandai video sebagai “Dibuat untuk Anak-anak” jika memang ditujukan untuk anak.
+- Untuk cerita horor Jurnal Serem, pastikan setelan audiens YouTube sesuai dengan target penonton dan isi video.
 """)
 
 
