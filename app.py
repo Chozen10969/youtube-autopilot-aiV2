@@ -571,6 +571,102 @@ def create_shorts_package(source_path, clips, output_zip):
             archive.writestr("daftar_klip.json", json.dumps(manifest, ensure_ascii=False, indent=2, default=str))
     return manifest
 
+
+# ============================================================
+# HIGGSFIELD AI VIDEO GENERATION
+# ============================================================
+def get_higgsfield_credentials():
+    """Read API credentials only from server-side Streamlit secrets."""
+    cfg = st.secrets.get("higgsfield", {})
+    key_id = str(cfg.get("api_key_id", st.secrets.get("HF_API_KEY_ID", ""))).strip()
+    key_secret = str(cfg.get("api_key_secret", st.secrets.get("HF_API_KEY_SECRET", ""))).strip()
+    return key_id, key_secret
+
+
+def generate_higgsfield_scene(prompt, key_id, key_secret, duration=5):
+    """Submit one Seedance 2.0 text-to-video request and wait for completion."""
+    headers = {
+        "Authorization": f"Key {key_id}:{key_secret}",
+        "Content-Type": "application/json",
+    }
+    endpoint = "https://api.higgsfield.ai/bytedance/seedance-2.0/text-to-video"
+    payload = {
+        "prompt": prompt,
+        "resolution": "720p",
+        "generate_audio": True,
+        "duration": int(duration),
+        "aspect_ratio": "9:16",
+    }
+    response = requests.post(endpoint, headers=headers, json=payload, timeout=120)
+    if not response.ok:
+        raise RuntimeError(f"Higgsfield submit gagal (HTTP {response.status_code}): {response.text[:700]}")
+    job = response.json()
+    status_url = job.get("status_url")
+    if not status_url:
+        raise RuntimeError("Higgsfield tidak mengembalikan status_url.")
+    delay = 2.0
+    deadline = time.time() + 900
+    while time.time() < deadline:
+        time.sleep(delay)
+        check = requests.get(status_url, headers=headers, timeout=45)
+        if not check.ok:
+            raise RuntimeError(f"Gagal memeriksa status Higgsfield (HTTP {check.status_code}): {check.text[:500]}")
+        result = check.json()
+        status = str(result.get("status", "")).lower()
+        if status == "completed":
+            video_url = (result.get("video") or {}).get("url")
+            if not video_url:
+                raise RuntimeError("Higgsfield selesai tetapi URL video tidak ditemukan.")
+            media = requests.get(video_url, timeout=180)
+            media.raise_for_status()
+            return media.content
+        if status in {"failed", "nsfw", "canceled"}:
+            raise RuntimeError(f"Generasi Higgsfield berakhir dengan status: {status}. {result.get('error', '')}")
+        delay = min(delay * 1.5, 10.0)
+    raise TimeoutError("Generasi Higgsfield belum selesai setelah 15 menit.")
+
+
+def create_higgsfield_shorts(project, key_id, key_secret, seconds_per_scene=5):
+    """Generate each storyboard scene and join the returned clips into one vertical MP4."""
+    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+    with tempfile.TemporaryDirectory(prefix="higgsfield-comedy-") as workdir:
+        clip_paths = []
+        scenes = project.get("storyboard", [])
+        if not scenes:
+            raise RuntimeError("Storyboard proyek kosong.")
+        for index, scene in enumerate(scenes, 1):
+            prompt = (
+                "Create a funny, family-friendly, original animated comedy scene for a vertical "
+                "YouTube Shorts video. Bright colorful 3D cartoon animation, expressive characters, "
+                "clear physical comedy, smooth natural motion, lively camera movement, polished "
+                "high-quality animation. No subtitles, no captions, no logos, no watermark. "
+                "Keep character appearance consistent within this scene. "
+                f"Scene action: {scene.get('visual', '')} "
+                f"Comedy narration context: {scene.get('narasi', '')}"
+            )
+            clip_bytes = generate_higgsfield_scene(prompt, key_id, key_secret, seconds_per_scene)
+            clip_path = os.path.join(workdir, f"scene_{index:02d}.mp4")
+            with open(clip_path, "wb") as output:
+                output.write(clip_bytes)
+            clip_paths.append(clip_path)
+
+        concat_file = os.path.join(workdir, "clips.txt")
+        with open(concat_file, "w", encoding="utf-8") as listing:
+            for clip_path in clip_paths:
+                listing.write("file '" + clip_path.replace("'", "'\\''") + "'\\n")
+        output_path = os.path.join(workdir, "video-random-lucu.mp4")
+        command = [
+            ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", concat_file,
+            "-vf", "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+            "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", output_path
+        ]
+        done = subprocess.run(command, capture_output=True, text=True, timeout=900)
+        if done.returncode != 0:
+            raise RuntimeError("Gagal menggabungkan klip Higgsfield: " + done.stderr[-1200:])
+        with open(output_path, "rb") as final_video:
+            return final_video.read()
+
 # ============================================================
 # ANTARMUKA PRODUKSI KONTEN
 # ============================================================
@@ -592,13 +688,14 @@ with st.sidebar:
         "meniru karakter atau karya berhak cipta."
     )
 
-tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
+tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs([
     "🗓️ Generator Harian",
     "📋 Approval & Proyek",
     "🎞️ Render MP4",
     "📖 Panduan",
     "🤖 AI Multi-Agent",
-    "✂️ AI Shorts Clipper"
+    "✂️ AI Shorts Clipper",
+    "🎥 Higgsfield AI"
 ])
 
 with tab1:
@@ -728,6 +825,40 @@ with tab2:
                     st.error("Format file tidak sesuai.")
             except Exception:
                 st.error("File JSON tidak dapat dibaca.")
+
+with tab7:
+    st.subheader("🎥 Higgsfield AI — Animasi Video")
+    st.caption("Buat adegan komedi bergerak menggunakan Higgsfield Seedance 2.0, lalu gabungkan menjadi satu MP4 vertikal.")
+    hf_id, hf_secret = get_higgsfield_credentials()
+    if not hf_id or not hf_secret:
+        st.warning("Higgsfield belum tersambung. Tambahkan API Key ID dan API Key Secret ke Streamlit Secrets terlebih dahulu.")
+        st.markdown("Buat kredensial di [Higgsfield API Console](https://open.higgsfield.ai/api-keys).")
+        st.code('[higgsfield]\napi_key_id = "ISI_KEY_ID"\napi_key_secret = "ISI_KEY_SECRET"', language="toml")
+        st.caption("Jangan kirim API key melalui chat atau menaruhnya di kode GitHub. Simpan hanya di Streamlit Secrets.")
+    else:
+        st.success("Kredensial Higgsfield ditemukan di server.")
+        st.caption("Model: Seedance 2.0 · Output: 720p · Rasio: 9:16 · Audio generatif aktif.")
+        st.warning("Setiap adegan mengirim permintaan berbayar ke Higgsfield. Periksa saldo dan tarif API sebelum memulai.")
+    if not st.session_state.projects:
+        st.info("Buat proyek komedi terlebih dahulu di tab Generator Harian.")
+    else:
+        hf_choices = [f"{i + 1}. {p['title']} — {p['status']}" for i, p in enumerate(st.session_state.projects)]
+        hf_selected = st.selectbox("Pilih proyek untuk dibuat dengan Higgsfield", range(len(hf_choices)), format_func=lambda i: hf_choices[i], key="hf_project_select")
+        hf_project = st.session_state.projects[hf_selected]
+        if not hf_project.get("approved"):
+            st.info("Setujui proyek terlebih dahulu di tab Approval & Proyek.")
+        else:
+            hf_seconds = st.selectbox("Durasi setiap adegan", [5, 8, 10], index=0, format_func=lambda x: f"{x} detik", key="hf_scene_seconds")
+            st.caption(f"Jumlah adegan: {len(hf_project.get('storyboard', []))} · Perkiraan durasi hasil: sekitar {len(hf_project.get('storyboard', [])) * hf_seconds} detik.")
+            if st.button("🚀 Buat video animasi dengan Higgsfield", type="primary", disabled=not (hf_id and hf_secret), use_container_width=True):
+                try:
+                    with st.spinner("Higgsfield sedang membuat adegan animasi. Proses dapat memerlukan beberapa menit dan menggunakan saldo API."):
+                        hf_video = create_higgsfield_shorts(hf_project, hf_id, hf_secret, hf_seconds)
+                    st.video(hf_video)
+                    st.download_button("⬇️ Unduh MP4 Higgsfield", hf_video, file_name="video-random-lucu-higgsfield.mp4", mime="video/mp4")
+                    st.success("Video animasi Higgsfield berhasil dibuat.")
+                except Exception as exc:
+                    st.error("Pembuatan video Higgsfield gagal: " + str(exc))
 
 with tab3:
     st.subheader("Render video random lucu")
