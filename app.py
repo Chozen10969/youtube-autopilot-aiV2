@@ -926,10 +926,10 @@ with tab7:
     st.caption("Buat adegan komedi bergerak menggunakan Higgsfield Seedance 2.6, lalu gabungkan menjadi satu MP4.")
     hf_key, hf_secret = get_higgsfield_credentials()
     if not hf_key:
-        st.warning("Higgsfield belum tersambung. Masukkan API key lengkap di Streamlit Secrets.")
-        st.markdown("Buat API key di [Higgsfield API Console](https://open.higgsfield.ai/api-keys), lalu salin seluruh key saat pertama kali ditampilkan.")
-        st.code('[higgsfield]\napi_key = "API_KEY_LENGKAP_ANDA"', language="toml")
-        st.caption("Simpan API key hanya di Streamlit Secrets, jangan di GitHub atau chat.")
+        st.warning("Higgsfield belum tersambung. Masukkan Key ID dan Secret di Streamlit Secrets.")
+        st.markdown("Buat kredensial di [Higgsfield API Console](https://open.higgsfield.ai/api-keys), lalu simpan kedua nilai tersebut secara terpisah.")
+        st.code('[higgsfield]\napi_key_id = "KEY_ID_ANDA"\napi_key_secret = "SECRET_ANDA"', language="toml")
+        st.caption("SDK resmi Higgsfield aktif. Simpan Key ID dan Secret hanya di Streamlit Secrets, jangan di GitHub atau chat.")
     else:
         st.success("Kredensial Higgsfield ditemukan di server.")
         st.caption("Model aktif: Seedance 2.6 · Audio dapat diaktifkan/nonaktifkan.")
