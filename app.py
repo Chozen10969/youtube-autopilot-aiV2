@@ -632,14 +632,12 @@ with tab1:
         use_container_width=True
     ):
         for index, topic in enumerate(random.sample(chosen or TOPICS, k=min(target, len(chosen or TOPICS)))):
-                st.session_state.projects.insert(
-                    0,
-                    make_content(
-                        topic, channel, style, duration, age, index
-                    )
-                )
-            st.success("Konsep video lucu berhasil dibuat secara random.")
-            st.rerun()
+            st.session_state.projects.insert(
+                0,
+                make_content(topic, channel, style, duration, age, index)
+            )
+        st.success("Konsep video lucu berhasil dibuat secara random.")
+        st.rerun()
 
 with tab2:
     st.subheader("Periksa dan setujui konten")
