@@ -3,6 +3,11 @@ name: AutoPilot V2 YouTube Auto Publisher
 on:
   schedule:
     - cron: "12,27,42,57 * * * *"
+  workflow_run:
+    workflows:
+      - AutoPilot V2 TTS and Vertical Video Renderer
+    types:
+      - completed
   workflow_dispatch:
 
 permissions:
