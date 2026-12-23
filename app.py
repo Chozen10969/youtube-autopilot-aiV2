@@ -4,6 +4,7 @@ import math
 import hmac
 import hashlib
 import secrets
+import random
 import tempfile
 import zipfile
 import subprocess
@@ -423,7 +424,7 @@ def make_content(topic, channel, style, duration, age, idx=0):
             "durasi_detik": max(3, duration // count)
         })
     intro = f"Siap-siap ketawa! Ini dia: {topic.lower()}."
-    script = intro + "\\n\\n" + "\\n\\n".join(s["narasi"] for s in storyboard)
+    script = intro + "\n\n" + "\n\n".join(s["narasi"] for s in storyboard)
     return {
         "title": title[:100],
         "description": f"{title}. Video komedi random dari {channel}. Tonton sampai akhir untuk punchline-nya!",
@@ -579,16 +580,16 @@ with st.sidebar:
     style = st.selectbox(
         "Konsep visual",
         [
-            "Ilustrasi 2D bergerak bernuansa horor",
-            "Horor sinematik gelap",
-            "Misteri desa berkabut",
-            "Suasana rumah tua angker",
-            "Ilustrasi 2D bergerak bernuansa horor"
+            "Animasi 2D komedi warna cerah",
+            "Kartun ekspresif dan slapstick",
+            "Animasi 3D lucu",
+            "Meme visual dan reaksi kocak",
+            "Ilustrasi komedi dengan gerakan dinamis"
         ]
     )
     st.caption(
-        "Bangun suasana misterius dengan visual dan cerita orisinal. Hindari "
-        "meniru film, karakter, atau karya berhak cipta."
+        "Pilih visual cerah, ekspresif, dan lucu. Gunakan ide orisinal; hindari "
+        "meniru karakter atau karya berhak cipta."
     )
 
 tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
@@ -620,9 +621,9 @@ with tab1:
         )
 
     chosen = st.multiselect(
-        "Pilih tema",
+        "Tema pilihan (kosongkan untuk tema random)",
         TOPICS,
-        default=TOPICS[:target]
+        default=[]
     )
 
     if st.button(
@@ -630,17 +631,14 @@ with tab1:
         type="primary",
         use_container_width=True
     ):
-        if not chosen:
-            st.error("Pilih minimal satu tema.")
-        else:
-            for index, topic in enumerate(chosen[:target]):
+        for index, topic in enumerate(random.sample(chosen or TOPICS, k=min(target, len(chosen or TOPICS)))):
                 st.session_state.projects.insert(
                     0,
                     make_content(
                         topic, channel, style, duration, age, index
                     )
                 )
-            st.success("Konsep konten berhasil dibuat.")
+            st.success("Konsep video lucu berhasil dibuat secara random.")
             st.rerun()
 
 with tab2:
