@@ -620,13 +620,24 @@ def create_shorts_package(source_path, clips, output_zip):
 # HIGGSFIELD AI VIDEO GENERATION
 # ============================================================
 def get_higgsfield_credentials():
-    """Read the current single API key, with legacy Key ID/Secret fallback."""
+    """Prefer the official Key ID + Secret pair; support a complete legacy key as fallback."""
     cfg = st.secrets.get("higgsfield", {})
-    api_key = str(cfg.get("api_key", st.secrets.get("HF_API_KEY", ""))).strip()
-    if api_key:
-        return api_key, ""
+
+    # The official Higgsfield API credentials are a Key ID and a separate Secret.
+    # Prefer this pair so an old/stale api_key value cannot override valid credentials.
     key_id = str(cfg.get("api_key_id", st.secrets.get("HF_API_KEY_ID", ""))).strip()
     key_secret = str(cfg.get("api_key_secret", st.secrets.get("HF_API_KEY_SECRET", ""))).strip()
+    if key_id and key_secret:
+        return key_id, key_secret
+
+    # Compatibility fallback for setups that store the complete credential in one field.
+    complete_key = str(cfg.get("api_key", st.secrets.get("HF_API_KEY", ""))).strip()
+    if complete_key:
+        if ":" in complete_key:
+            return tuple(part.strip() for part in complete_key.split(":", 1))
+        return complete_key, ""
+
+    # Return partial values so the UI can still show that configuration is incomplete.
     return key_id, key_secret
 
 
