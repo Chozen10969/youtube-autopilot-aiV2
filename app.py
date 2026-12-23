@@ -850,6 +850,8 @@ with tab7:
         else:
             hf_seconds = st.selectbox("Durasi setiap adegan", [5, 8, 10], index=0, format_func=lambda x: f"{x} detik", key="hf_scene_seconds")
             st.caption(f"Jumlah adegan: {len(hf_project.get('storyboard', []))} · Perkiraan durasi hasil: sekitar {len(hf_project.get('storyboard', [])) * hf_seconds} detik.")
+            estimated_cost = len(hf_project.get("storyboard", [])) * hf_seconds * 0.1735
+            st.caption(f"Perkiraan biaya pada tarif Seedance 2.0 720p saat ini: sekitar US${estimated_cost:.2f} (belum termasuk kemungkinan pajak/perubahan tarif). Biaya aktual mengikuti durasi yang berhasil dibuat.")
             if st.button("🚀 Buat video animasi dengan Higgsfield", type="primary", disabled=not (hf_id and hf_secret), use_container_width=True):
                 try:
                     with st.spinner("Higgsfield sedang membuat adegan animasi. Proses dapat memerlukan beberapa menit dan menggunakan saldo API."):
