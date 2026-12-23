@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 import streamlit as st
 from PIL import Image, ImageDraw, ImageFont
 import imageio.v2 as imageio
+import imageio_ffmpeg
 import numpy as np
 
 from google_auth_oauthlib.flow import Flow
@@ -485,7 +486,7 @@ def srt_timestamp(seconds):
 
 
 def create_shorts_package(source_path, clips, output_zip):
-    ffmpeg = imageio.get_ffmpeg_exe()
+    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
     with tempfile.TemporaryDirectory(prefix="jurnal-serem-clips-") as workdir:
         manifest = []
         for index, clip in enumerate(clips, 1):
