@@ -84,13 +84,12 @@ def main():
         body = {
             "snippet": {
                 "title": title,
-                "description": description + f"\n\n#Shorts #DuniaCeriaAnak",
+                "description": description + f"\n\n#Shorts #JurnalSerem #CeritaMistis",
                 "tags": tags,
-                "categoryId": "27",
+                "categoryId": "24",
             },
             "status": {
                 "privacyStatus": "public",
-                "selfDeclaredMadeForKids": True,
             },
         }
         response = youtube.videos().insert(
