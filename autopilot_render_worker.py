@@ -41,7 +41,7 @@ def get_font(size, bold=False):
 
 
 def make_scene_image(title, visual, narration, scene_no, total, output_path):
-    """Generate one scene-specific 3D cartoon image and add a readable subtitle."""
+    """Generate one scene-specific Indonesian 2D horror illustration and subtitle."""
     prompt = (
         "Vertical 9:16 atmospheric Indonesian 2D horror illustration, premium hand-painted "
         "graphic novel and cinematic anime background art, mature supernatural mystery "
@@ -99,7 +99,7 @@ def make_scene_image(title, visual, narration, scene_no, total, output_path):
             last_error = exc
             if attempt < 2:
                 time.sleep(12 * (attempt + 1))
-    # Payment-safe fallback: draw an original cartoon locally if the image API is unavailable.
+    # Fallback: draw an original atmospheric 2D horror illustration locally.
     make_local_cartoon(title, visual, narration, scene_no, total, output_path)
 
 
