@@ -220,7 +220,10 @@ def get_ai_config():
     }
     result = {}
     for provider, (key_name, model_name, default_model) in providers.items():
-        result[f"{provider}_api_key"] = str(cfg.get(key_name, "")).strip()
+        secret_value = cfg.get(key_name, "")
+        if provider == "claude" and not secret_value:
+            secret_value = st.secrets.get("CLAUDE_API_KEY", "")
+        result[f"{provider}_api_key"] = str(secret_value).strip()
         result[f"{provider}_model"] = str(cfg.get(model_name, default_model)).strip()
     return result
 
