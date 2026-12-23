@@ -696,7 +696,8 @@ with tab2:
 with tab3:
     st.subheader("Render video Jurnal Serem")
     if not st.session_state.projects:
-        st.warning("Buat proyek terlebih dahulu.")    else:
+        st.warning("Buat proyek terlebih dahulu.")
+    else:
         choices = [
             f"{i + 1}. {p['title']} — {p['status']}"
             for i, p in enumerate(st.session_state.projects)
