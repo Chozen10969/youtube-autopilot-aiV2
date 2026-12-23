@@ -711,8 +711,8 @@ with tab5:
         format_func=lambda x: f"{x} detik", key="agent_duration"
     )
     ai_age = st.selectbox(
-        "Usia penonton AI",
-        ["2–4 tahun", "4–6 tahun", "6–8 tahun"],
+        "Target penonton AI",
+        ["Remaja dan dewasa (13+)", "Dewasa (18+)", "Penonton umum"],
         key="agent_age"
     )
     if st.button(
