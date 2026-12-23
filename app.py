@@ -587,11 +587,11 @@ with tab3:
                         scene["narasi"] for scene in project["storyboard"]
                     ]
                     palette = [
-                        (37, 99, 160),
-                        (220, 135, 55),
-                        (55, 145, 115),
-                        (125, 90, 170),
-                        (200, 95, 125)
+                        (10, 15, 28),
+                        (20, 22, 34),
+                        (18, 28, 31),
+                        (31, 24, 35),
+                        (25, 20, 24)
                     ]
 
                     output = tempfile.NamedTemporaryFile(
@@ -651,7 +651,7 @@ with tab3:
                             draw.rounded_rectangle(
                                 (90, 190, 1190, 520),
                                 radius=45,
-                                fill=(255, 255, 255)
+                                fill=(8, 11, 18)
                             )
                             scene_text = texts[scene_index]
                             bbox = draw.multiline_textbbox(
@@ -669,7 +669,7 @@ with tab3:
                                 ),
                                 scene_text,
                                 font=big_font,
-                                fill=(30, 45, 70),
+                                fill=(226, 229, 235),
                                 align="center"
                             )
                             draw.text(
