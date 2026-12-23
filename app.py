@@ -26,13 +26,13 @@ from youtube_token_store import save_refresh_token
 # KONFIGURASI DASAR
 # ============================================================
 st.set_page_config(
-    page_title="YouTube AutoPilot AI",
+    page_title="Jurnal Serem | Studio Produksi Horor",
     page_icon="🎬",
     layout="wide"
 )
 
-st.title("🎬 YouTube AutoPilot AI")
-st.caption("Generator konten, approval, render MP4, dan upload/jadwal YouTube.")
+st.title("🕯️ Jurnal Serem")
+st.caption("Studio produksi cerita horor Indonesia · Shorts, serial bersambung, dan video panjang.")
 
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
 REDIRECT_URI_EXPECTED = (
@@ -242,7 +242,7 @@ def normalize_ai_project(data, topic, channel, style, duration, age):
                 continue
             storyboard.append({
                 "adegan": index + 1,
-                "visual": str(scene.get("visual", "Karakter 3D orisinal bergerak")),
+                "visual": str(scene.get("visual", "Ilustrasi horor 2D sinematik dengan gerakan kamera halus")),
                 "narasi": str(scene.get("narasi", "")),
                 "durasi_detik": max(
                     3, int(scene.get("durasi_detik", max(3, duration // 5)))
@@ -251,7 +251,7 @@ def normalize_ai_project(data, topic, channel, style, duration, age):
     if not storyboard:
         storyboard = [{
             "adegan": 1,
-            "visual": f"Karakter 3D orisinal, latar {style}, tema {topic}",
+            "visual": f"Ilustrasi horor 2D, latar {style}, tema {topic}",
             "narasi": script[:500],
             "durasi_detik": duration,
         }]
@@ -302,7 +302,11 @@ Gaya visual: {style}
 Durasi target: {duration} detik
 Target penonton: {age}
 
-Buat cerita orisinal yang mencekam dan atmosferik, dengan pembuka menarik, ketegangan bertahap, klimaks, dan akhir kuat. Gunakan nuansa horor Indonesia seperti rumah angker, misteri desa, suara aneh, legenda lokal, dan kejadian gaib fiktif. Hindari gore ekstrem dan jangan mengklaim kisah fiksi sebagai fakta nyata. Gunakan visual sinematik orisinal dan jangan meniru karya berhak cipta.
+Buat cerita orisinal yang mencekam dan atmosferik, dengan pembuka kuat dalam 5–10 detik, ketegangan bertahap, klimaks, dan akhir yang membekas. Gunakan nuansa horor Indonesia: kampung, kos-kosan, hutan, jembatan, transportasi malam, legenda daerah, dan misteri keluarga. Cerita harus fiktif/orisinal, bukan mengaku kejadian nyata. Hindari gore ekstrem dan jangan meniru karya berhak cipta.
+
+IDENTITAS JURNAL SEREM: serial horor Indonesia dengan karakter, lokasi, dan suasana konsisten. Utamakan ilustrasi 2D horor sinematik, bukan kartun anak atau visual ceria. Setiap adegan harus punya detail visual spesifik, komposisi, pencahayaan, cuaca, dan gerakan kamera.
+
+Jika durasi 30–120 detik: buat naskah padat untuk Shorts, hook cepat, dan akhiri cliffhanger bila bagian serial. Jika durasi 480–900 detik: buat video panjang 8–15 menit dengan 8–12 adegan, narasi lengkap sekitar 1.000–1.700 kata sesuai durasi, konflik berkembang, beberapa kejutan, klimaks, dan resolusi. Jangan memanjangkan cerita dengan pengulangan. Untuk serial, cantumkan nomor bagian dan kaitan cerita antarbagiannya.
 
 Kembalikan SATU objek JSON dengan struktur:
 {{
@@ -396,6 +400,7 @@ with st.sidebar:
     style = st.selectbox(
         "Konsep visual",
         [
+            "Ilustrasi 2D bergerak bernuansa horor",
             "Horor sinematik gelap",
             "Misteri desa berkabut",
             "Suasana rumah tua angker",
@@ -417,6 +422,7 @@ tab1, tab2, tab3, tab4, tab5 = st.tabs([
 
 with tab1:
     st.subheader("Generator cerita horor & mistis")
+    st.caption("Strategi channel: 3–5 Shorts per minggu untuk jangkauan, ditambah 1–2 cerita panjang 8–15 menit untuk membangun jam tayang dan komunitas.")
     col1, col2, col3 = st.columns(3)
     with col1:
         target = st.selectbox("Jumlah konsep hari ini", [1, 2, 3])
@@ -707,8 +713,8 @@ with tab5:
     )
     ai_topic = st.selectbox("Topik AI Agent", TOPICS, key="agent_topic")
     ai_duration = st.selectbox(
-        "Durasi video AI", [30, 60, 90, 120], index=2,
-        format_func=lambda x: f"{x} detik", key="agent_duration"
+        "Durasi video AI", [30, 60, 90, 120, 480, 600, 900], index=2,
+        format_func=lambda x: (f"{x // 60} menit" if x >= 60 else f"{x} detik"), key="agent_duration"
     )
     ai_age = st.selectbox(
         "Target penonton AI",
