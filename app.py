@@ -205,7 +205,7 @@ def get_youtube_service():
 
 # ============================================================
 # ============================================================
-# GEMINI-FIRST MULTI-AI ROUTER: GEMINI → OPENROUTER → GROQ
+# CLAUDE-FIRST MULTI-AI ROUTER: CLAUDE → GEMINI → OPENROUTER
 # ============================================================
 from multi_ai_router import generate_json
 
@@ -644,7 +644,7 @@ with tab3:
                                         x - radius, y - radius,
                                         x + radius, y + radius
                                     ),
-                                    fill=(255, 255, 255)
+                                    fill=(105, 115, 135)
                                 )
 
                             draw.rounded_rectangle(
