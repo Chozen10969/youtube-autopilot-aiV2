@@ -15,7 +15,7 @@ concurrency:
 jobs:
   render-one-generated-job:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - name: Check out AutoPilot V2
         uses: actions/checkout@v4
