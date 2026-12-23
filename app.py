@@ -620,24 +620,18 @@ def create_shorts_package(source_path, clips, output_zip):
 # HIGGSFIELD AI VIDEO GENERATION
 # ============================================================
 def get_higgsfield_credentials():
-    """Prefer the official Key ID + Secret pair; support a complete legacy key as fallback."""
+    """Read a complete Higgsfield API key, or the legacy Key ID + Secret pair."""
     cfg = st.secrets.get("higgsfield", {})
 
-    # The official Higgsfield API credentials are a Key ID and a separate Secret.
-    # Prefer this pair so an old/stale api_key value cannot override valid credentials.
-    key_id = str(cfg.get("api_key_id", st.secrets.get("HF_API_KEY_ID", ""))).strip()
-    key_secret = str(cfg.get("api_key_secret", st.secrets.get("HF_API_KEY_SECRET", ""))).strip()
-    if key_id and key_secret:
-        return key_id, key_secret
-
-    # Compatibility fallback for setups that store the complete credential in one field.
+    # The current Open Higgsfield console provides one complete API key.
+    # Prefer it over any older split credentials that may be stale.
     complete_key = str(cfg.get("api_key", st.secrets.get("HF_API_KEY", ""))).strip()
     if complete_key:
-        if ":" in complete_key:
-            return tuple(part.strip() for part in complete_key.split(":", 1))
         return complete_key, ""
 
-    # Return partial values so the UI can still show that configuration is incomplete.
+    # Backward compatibility with consoles/configurations exposing two values.
+    key_id = str(cfg.get("api_key_id", st.secrets.get("HF_API_KEY_ID", ""))).strip()
+    key_secret = str(cfg.get("api_key_secret", st.secrets.get("HF_API_KEY_SECRET", ""))).strip()
     return key_id, key_secret
 
 
@@ -904,11 +898,11 @@ with tab7:
     st.subheader("🎥 Higgsfield AI — Animasi Video")
     st.caption("Buat adegan komedi bergerak menggunakan Higgsfield Seedance 2.6, lalu gabungkan menjadi satu MP4.")
     hf_key, hf_secret = get_higgsfield_credentials()
-    if not hf_key or (":" not in hf_key and not hf_secret):
-        st.warning("Higgsfield belum tersambung lengkap. Masukkan Key ID dan Secret di Streamlit Secrets.")
-        st.markdown("Buat kredensial di [Higgsfield API Console](https://open.higgsfield.ai/api-keys).")
-        st.code('[higgsfield]\napi_key_id = "KEY_ID_ANDA"\napi_key_secret = "KEY_SECRET_ANDA"', language="toml")
-        st.caption("Simpan kedua nilai hanya di Streamlit Secrets, jangan di GitHub atau chat.")
+    if not hf_key:
+        st.warning("Higgsfield belum tersambung. Masukkan API key lengkap di Streamlit Secrets.")
+        st.markdown("Buat API key di [Higgsfield API Console](https://open.higgsfield.ai/api-keys), lalu salin seluruh key saat pertama kali ditampilkan.")
+        st.code('[higgsfield]\napi_key = "API_KEY_LENGKAP_ANDA"', language="toml")
+        st.caption("Simpan API key hanya di Streamlit Secrets, jangan di GitHub atau chat.")
     else:
         st.success("Kredensial Higgsfield ditemukan di server.")
         st.caption("Model aktif: Seedance 2.6 · Audio dapat diaktifkan/nonaktifkan.")
