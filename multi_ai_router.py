@@ -1,22 +1,20 @@
-"""Claude-first AI router with Gemini, OpenRouter and Groq fallbacks."""
+"""Claude-first AI router with Gemini and OpenRouter fallbacks."""
 import json
 import os
 from typing import Any
 
 import requests
 
-PROVIDER_ORDER = ("claude", "gemini", "openrouter", "groq")
+PROVIDER_ORDER = ("claude", "gemini", "openrouter")
 DEFAULT_MODELS = {
     "claude": "anthropic/claude-sonnet-5.5",
     "gemini": "gemini-3.8-flash",
     "openrouter": "openrouter/free",
-    "groq": "openai/gpt-oss-20b",
 }
 ENV_KEYS = {
     "claude": "CLAUDE_API_KEY",
     "gemini": "GEMINI_API_KEY",
     "openrouter": "OPENROUTER_API_KEY",
-    "groq": "GROQ_API_KEY",
 }
 
 
@@ -103,11 +101,7 @@ def _chat_completion(provider: str, prompt: str, timeout: int) -> dict[str, Any]
         parts = response.json()["candidates"][0]["content"]["parts"]
         return _extract_json("".join(part.get("text", "") for part in parts))
 
-    endpoint = (
-        "https://openrouter.ai/api/v1/chat/completions"
-        if provider == "openrouter"
-        else "https://api.groq.com/openai/v1/chat/completions"
-    )
+    endpoint = "https://openrouter.ai/api/v1/chat/completions"
     headers = {
         "Authorization": f"Bearer {key}",
         "Content-Type": "application/json",
@@ -148,7 +142,7 @@ def generate_json(
     order.extend(p for p in available if p not in order)
     if not order:
         raise RuntimeError(
-            "Add CLAUDE_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY, or GROQ_API_KEY."
+            "Add CLAUDE_API_KEY, GEMINI_API_KEY, or OPENROUTER_API_KEY."
         )
 
     errors = []
