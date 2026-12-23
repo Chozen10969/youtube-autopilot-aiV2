@@ -620,20 +620,24 @@ def create_shorts_package(source_path, clips, output_zip):
 # HIGGSFIELD AI VIDEO GENERATION
 # ============================================================
 def get_higgsfield_credentials():
-    """Read Higgsfield credentials from Streamlit Secrets."""
+    """Read Higgsfield credentials from Streamlit Secrets, preferring the explicit pair."""
     cfg = st.secrets.get("higgsfield", {})
 
-    # SDK supports either HF_KEY="KEY_ID:KEY_SECRET" or separate variables.
-    combined = str(cfg.get("api_key", st.secrets.get("HF_KEY", ""))).strip()
-    if combined and ":" in combined:
-        return combined, ""
-
+    # Prefer the newly configured separate Key ID + Secret pair over any legacy HF_KEY.
     key_id = str(
         cfg.get("api_key_id", st.secrets.get("HF_API_KEY", st.secrets.get("HF_API_KEY_ID", "")))
     ).strip()
     key_secret = str(
         cfg.get("api_key_secret", st.secrets.get("HF_API_SECRET", st.secrets.get("HF_API_KEY_SECRET", "")))
     ).strip()
+    if key_id and key_secret:
+        return key_id, key_secret
+
+    # Fall back to the combined format only when a complete separate pair is absent.
+    combined = str(cfg.get("api_key", st.secrets.get("HF_KEY", ""))).strip()
+    if combined and ":" in combined:
+        return combined, ""
+
     return key_id, key_secret
 
 
