@@ -8,3 +8,4 @@ supabase
 edge-tts>=7.0
 imageio-ffmpeg>=0.4.9
 requests
+higgsfield-client>=0.1.0
