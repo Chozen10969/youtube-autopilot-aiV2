@@ -641,22 +641,26 @@ def get_higgsfield_credentials():
     return key_id, key_secret
 
 
-def generate_higgsfield_scene(prompt, key_id, key_secret="", duration=5):
-    """Submit one Seedance 2.0 text-to-video request and wait for completion."""
-    # Current Console keys are copied as one complete API key. Older credentials
-    # may still be configured as a separate Key ID and Secret pair.
+def generate_higgsfield_scene(
+    prompt, key_id, key_secret="", duration=5, resolution="720p",
+    aspect_ratio="9:16", bitrate_mode="high", output_format="mp4",
+    generate_audio=True
+):
+    """Submit one Seedance 2.6 text-to-video request and wait for completion."""
     auth_credential = key_id if not key_secret else f"{key_id}:{key_secret}"
     headers = {
         "Authorization": f"Key {auth_credential}",
         "Content-Type": "application/json",
     }
-    endpoint = "https://api.higgsfield.ai/bytedance/seedance-2.0/text-to-video"
+    endpoint = "https://api.higgsfield.ai/bytedance/seedance-2.6/text-to-video"
     payload = {
         "prompt": prompt,
-        "resolution": "720p",
-        "generate_audio": True,
         "duration": int(duration),
-        "aspect_ratio": "9:16",
+        "resolution": resolution,
+        "aspect_ratio": aspect_ratio,
+        "bitrate_mode": bitrate_mode,
+        "output_format": output_format,
+        "generate_audio": bool(generate_audio),
     }
     response = requests.post(endpoint, headers=headers, json=payload, timeout=120)
     if not response.ok:
@@ -687,7 +691,7 @@ def generate_higgsfield_scene(prompt, key_id, key_secret="", duration=5):
     raise TimeoutError("Generasi Higgsfield belum selesai setelah 15 menit.")
 
 
-def create_higgsfield_shorts(project, key_id, key_secret, seconds_per_scene=5):
+def create_higgsfield_shorts(project, key_id, key_secret, seconds_per_scene=5, resolution="720p", aspect_ratio="9:16", bitrate_mode="high", output_format="mp4", generate_audio=True):
     """Generate each storyboard scene and join the returned clips into one vertical MP4."""
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
     with tempfile.TemporaryDirectory(prefix="higgsfield-comedy-") as workdir:
@@ -705,8 +709,8 @@ def create_higgsfield_shorts(project, key_id, key_secret, seconds_per_scene=5):
                 f"Scene action: {scene.get('visual', '')} "
                 f"Comedy narration context: {scene.get('narasi', '')}"
             )
-            clip_bytes = generate_higgsfield_scene(prompt, key_id, key_secret, seconds_per_scene)
-            clip_path = os.path.join(workdir, f"scene_{index:02d}.mp4")
+            clip_bytes = generate_higgsfield_scene(prompt, key_id, key_secret, seconds_per_scene, resolution, aspect_ratio, bitrate_mode, output_format, generate_audio)
+            clip_path = os.path.join(workdir, f"scene_{index:02d}.{output_format}")
             with open(clip_path, "wb") as output:
                 output.write(clip_bytes)
             clip_paths.append(clip_path)
@@ -889,17 +893,17 @@ with tab2:
 
 with tab7:
     st.subheader("🎥 Higgsfield AI — Animasi Video")
-    st.caption("Buat adegan komedi bergerak menggunakan Higgsfield Seedance 2.0, lalu gabungkan menjadi satu MP4 vertikal.")
+    st.caption("Buat adegan komedi bergerak menggunakan Higgsfield Seedance 2.6, lalu gabungkan menjadi satu MP4.")
     hf_key, hf_secret = get_higgsfield_credentials()
-    if not hf_key:
-        st.warning("Higgsfield belum tersambung. Tambahkan API Key lengkap dari Console ke Streamlit Secrets.")
+    if not hf_key or (":" not in hf_key and not hf_secret):
+        st.warning("Higgsfield belum tersambung lengkap. Masukkan Key ID dan Secret di Streamlit Secrets.")
         st.markdown("Buat kredensial di [Higgsfield API Console](https://open.higgsfield.ai/api-keys).")
-        st.code('[higgsfield]\napi_key = "TEMPEL_API_KEY_LENGKAP_DI_SINI"', language="toml")
-        st.caption("Gunakan satu kode API Key utuh yang disalin saat dibuat. Jangan pecah menjadi Key ID/Secret kecuali akunmu memang menampilkan dua nilai terpisah. Simpan hanya di Streamlit Secrets.")
+        st.code('[higgsfield]\napi_key_id = "KEY_ID_ANDA"\napi_key_secret = "KEY_SECRET_ANDA"', language="toml")
+        st.caption("Simpan kedua nilai hanya di Streamlit Secrets, jangan di GitHub atau chat.")
     else:
         st.success("Kredensial Higgsfield ditemukan di server.")
-        st.caption("Model: Seedance 2.0 · Output: 720p · Rasio: 9:16 · Audio generatif aktif.")
-        st.warning("Setiap adegan mengirim permintaan berbayar ke Higgsfield. Periksa saldo dan tarif API sebelum memulai.")
+        st.caption("Model aktif: Seedance 2.6 · Audio dapat diaktifkan/nonaktifkan.")
+        st.warning("Tarif dasar per detik: 720p US$0.2647, 1080p US$0.6518, 4K US$1.1052. Setiap adegan berbayar.")
     if not st.session_state.projects:
         st.info("Buat proyek komedi terlebih dahulu di tab Generator Harian.")
     else:
@@ -909,20 +913,26 @@ with tab7:
         if not hf_project.get("approved"):
             st.info("Setujui proyek terlebih dahulu di tab Approval & Proyek.")
         else:
-            hf_seconds = st.selectbox("Durasi setiap adegan", [5, 8, 10], index=0, format_func=lambda x: f"{x} detik", key="hf_scene_seconds")
-            st.caption(f"Jumlah adegan: {len(hf_project.get('storyboard', []))} · Perkiraan durasi hasil: sekitar {len(hf_project.get('storyboard', [])) * hf_seconds} detik.")
-            estimated_cost = len(hf_project.get("storyboard", [])) * hf_seconds * 0.1735
-            st.caption(f"Perkiraan biaya pada tarif Seedance 2.0 720p saat ini: sekitar US${estimated_cost:.2f} (belum termasuk kemungkinan pajak/perubahan tarif). Biaya aktual mengikuti durasi yang berhasil dibuat.")
-            if st.button("🚀 Buat video animasi dengan Higgsfield", type="primary", disabled=not hf_key, use_container_width=True):
+            hf_seconds = st.slider("Durasi setiap adegan", 4, 30, 5, key="hf_scene_seconds")
+            hf_resolution = st.selectbox("Resolusi", ["720p", "1080p", "4k"], key="hf_resolution")
+            hf_aspect = st.selectbox("Rasio video", ["9:16", "16:9", "4:3", "1:1", "3:4", "21:9"], key="hf_aspect")
+            hf_bitrate = st.selectbox("Bitrate", ["high", "standard"], key="hf_bitrate")
+            hf_format = st.selectbox("Format sumber", ["mp4", "mov"], key="hf_format")
+            hf_audio = st.checkbox("Buat audio generatif", value=True, key="hf_audio")
+            hf_rates = {"720p": 0.2647, "1080p": 0.6518, "4k": 1.1052}
+            hf_scene_count = len(hf_project.get("storyboard", []))
+            estimated_cost = hf_scene_count * hf_seconds * hf_rates[hf_resolution]
+            st.caption(f"Jumlah adegan: {hf_scene_count} · Perkiraan durasi hasil: sekitar {hf_scene_count * hf_seconds} detik.")
+            st.caption(f"Estimasi biaya Seedance 2.6: US${estimated_cost:.2f} (tarif dasar, belum termasuk diskon/pajak).")
+            if st.button("🚀 Buat video dengan Seedance 2.6", type="primary", disabled=not hf_key or (":" not in hf_key and not hf_secret), use_container_width=True):
                 try:
-                    with st.spinner("Higgsfield sedang membuat adegan animasi. Proses dapat memerlukan beberapa menit dan menggunakan saldo API."):
-                        hf_video = create_higgsfield_shorts(hf_project, hf_key, hf_secret, hf_seconds)
+                    with st.spinner("Seedance 2.6 sedang membuat adegan animasi. Proses dapat memerlukan beberapa menit dan menggunakan saldo API."):
+                        hf_video = create_higgsfield_shorts(hf_project, hf_key, hf_secret, hf_seconds, hf_resolution, hf_aspect, hf_bitrate, hf_format, hf_audio)
                     st.video(hf_video)
-                    st.download_button("⬇️ Unduh MP4 Higgsfield", hf_video, file_name="video-random-lucu-higgsfield.mp4", mime="video/mp4")
-                    st.success("Video animasi Higgsfield berhasil dibuat.")
+                    st.download_button("⬇️ Unduh MP4 Higgsfield", hf_video, file_name="video-random-lucu-seedance-2-6.mp4", mime="video/mp4")
+                    st.success("Video Seedance 2.6 berhasil dibuat.")
                 except Exception as exc:
                     st.error("Pembuatan video Higgsfield gagal: " + str(exc))
-
 with tab3:
     st.subheader("Render video random lucu")
     if not st.session_state.projects:
