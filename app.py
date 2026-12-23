@@ -213,6 +213,7 @@ from multi_ai_router import generate_json
 def get_ai_config():
     cfg = st.secrets.get("ai", {})
     providers = {
+        "claude": ("claude_api_key", "claude_model", "anthropic/claude-sonnet-5.5"),
         "gemini": ("gemini_api_key", "gemini_model", "gemini-2.5-flash"),
         "openrouter": ("openrouter_api_key", "openrouter_model", "openrouter/free"),
         "groq": ("groq_api_key", "groq_model", "openai/gpt-oss-20b"),
@@ -274,11 +275,13 @@ def run_youtube_multi_agent(topic, channel, style, duration, age):
 
     cfg = get_ai_config()
     env_names = {
+        "claude": "CLAUDE_API_KEY",
         "gemini": "GEMINI_API_KEY",
         "openrouter": "OPENROUTER_API_KEY",
         "groq": "GROQ_API_KEY",
     }
     model_env_names = {
+        "claude": "CLAUDE_MODEL",
         "gemini": "GEMINI_MODEL",
         "openrouter": "OPENROUTER_MODEL",
         "groq": "GROQ_MODEL",
@@ -793,10 +796,11 @@ with tab5:
     with st.expander("Status konfigurasi API"):
         ai_cfg = get_ai_config()
         st.write({
+            "Claude (DataByte) tersedia": bool(ai_cfg["claude_api_key"]),
             "Gemini tersedia": bool(ai_cfg["gemini_api_key"]),
             "OpenRouter tersedia": bool(ai_cfg["openrouter_api_key"]),
             "Groq tersedia": bool(ai_cfg["groq_api_key"]),
-            "Urutan utama": "Gemini → OpenRouter → Groq",
+            "Urutan utama": "Claude (DataByte) → Gemini → OpenRouter → Groq",
         })
 
 
