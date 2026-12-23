@@ -515,7 +515,7 @@ def create_shorts_package(source_path, clips, output_zip):
                 if caption:
                     srt_lines.extend([str(cue_no), f"{srt_timestamp(cue_start)} --> {srt_timestamp(cue_end)}", caption, ""])
             with open(srt_path, "w", encoding="utf-8-sig") as subtitle:
-                subtitle.write("\\n".join(srt_lines))
+                subtitle.write("\n".join(srt_lines))
             manifest.append({
                 "mp4": mp4_path, "srt": srt_path, "title": clip.get("title", stem),
                 "start": start, "end": end, "reason": clip.get("reason", ""),
