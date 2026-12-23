@@ -436,6 +436,49 @@ def make_content(topic, channel, style, duration, age, idx=0):
     }
 
 
+def gemini_generate_with_retry(endpoint, api_key, body, max_attempts=5):
+    """Retry temporary Gemini API failures with exponential backoff."""
+    retryable_statuses = {429, 500, 502, 503, 504}
+    last_error = None
+
+    for attempt in range(max_attempts):
+        try:
+            response = requests.post(
+                endpoint,
+                params={"key": api_key},
+                json=body,
+                timeout=900,
+            )
+            if response.status_code not in retryable_statuses:
+                response.raise_for_status()
+                return response
+
+            last_error = RuntimeError(
+                f"Gemini sementara tidak tersedia (HTTP {response.status_code}): "
+                f"{response.text[:500]}"
+            )
+            if attempt == max_attempts - 1:
+                break
+
+            retry_after = response.headers.get("Retry-After")
+            try:
+                delay = min(max(float(retry_after), 1.0), 30.0) if retry_after else min(2 ** (attempt + 1), 16)
+            except (TypeError, ValueError):
+                delay = min(2 ** (attempt + 1), 16)
+            time.sleep(delay)
+
+        except (requests.Timeout, requests.ConnectionError) as exc:
+            last_error = exc
+            if attempt == max_attempts - 1:
+                break
+            time.sleep(min(2 ** (attempt + 1), 16))
+
+    raise RuntimeError(
+        f"Gemini gagal setelah {max_attempts} percobaan. "
+        f"Coba lagi beberapa menit kemudian. Detail: {last_error}"
+    )
+
+
 def analyze_video_for_shorts(video_path, mime_type, api_key, max_clips=5):
     """Upload a user-provided, rights-cleared video to Gemini and request clip timestamps."""
     upload_url = "https://generativelanguage.googleapis.com/upload/v1beta/files"
@@ -506,11 +549,12 @@ Waktu subtitle relatif terhadap awal klip. Maksimal 12 cue subtitle per klip. Wa
         }],
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2}
     }
-    generated = requests.post(
+    generated = gemini_generate_with_retry(
         "https://generativelanguage.googleapis.com/v1/models/gemini-3.8-flash:generateContent",
-        params={"key": api_key}, json=body, timeout=900
+        api_key,
+        body,
+        max_attempts=5,
     )
-    generated.raise_for_status()
     candidates = generated.json().get("candidates", [])
     raw = candidates[0]["content"]["parts"][0]["text"] if candidates else ""
     result = json.loads(raw)
