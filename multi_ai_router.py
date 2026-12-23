@@ -1,17 +1,19 @@
-"""Gemini-first AI router with OpenRouter and Groq fallbacks."""
+"""Claude-first AI router with Gemini, OpenRouter and Groq fallbacks."""
 import json
 import os
 from typing import Any
 
 import requests
 
-PROVIDER_ORDER = ("gemini", "openrouter", "groq")
+PROVIDER_ORDER = ("claude", "gemini", "openrouter", "groq")
 DEFAULT_MODELS = {
+    "claude": "claude-opus-5-5",
     "gemini": "gemini-3.8-flash",
     "openrouter": "openrouter/free",
     "groq": "openai/gpt-oss-20b",
 }
 ENV_KEYS = {
+    "claude": "CLAUDE_API_KEY",
     "gemini": "GEMINI_API_KEY",
     "openrouter": "OPENROUTER_API_KEY",
     "groq": "GROQ_API_KEY",
@@ -41,10 +43,7 @@ def _model(provider: str) -> str:
     configured = os.getenv(f"{provider.upper()}_MODEL", "").strip()
     model = configured or DEFAULT_MODELS[provider]
     if provider == "gemini":
-        # Gemini REST paths require the bare model ID, not "models/<id>".
         model = model.removeprefix("models/").strip("/")
-        # Gemini 2.5 Flash/Pro were retired on 2026-12-01. Ignore stale
-        # GitHub Actions variables that still request those model IDs.
         if model in {"gemini-2.5-flash", "gemini-2.5-pro"}:
             model = DEFAULT_MODELS["gemini"]
     return model
@@ -54,10 +53,34 @@ def _chat_completion(provider: str, prompt: str, timeout: int) -> dict[str, Any]
     key = os.getenv(ENV_KEYS[provider], "").strip()
     model = _model(provider)
     system = (
-        "You are a professional YouTube children's educational content agent. "
+        "You are a professional YouTube content agent. "
         "Return one valid JSON object only. Content must be original, safe, "
-        "age-appropriate and factually careful."
+        "and factually careful."
     )
+
+    if provider == "claude":
+        response = requests.post(
+            "https://api.anthropic.com/v1/messages",
+            headers={
+                "x-api-key": key,
+                "anthropic-version": "2026-10-21",
+                "content-type": "application/json",
+            },
+            json={
+                "model": model,
+                "max_tokens": 4096,
+                "system": system + " Do not use Markdown fences.",
+                "messages": [{"role": "user", "content": prompt}],
+            },
+            timeout=timeout,
+        )
+        if not response.ok:
+            raise RuntimeError(f"Claude API ({response.status_code}): {response.text[:500]}")
+        blocks = response.json().get("content", [])
+        return _extract_json("\n".join(
+            block.get("text", "") for block in blocks if block.get("type") == "text"
+        ))
+
     if provider == "gemini":
         url = (
             "https://generativelanguage.googleapis.com/v1beta/models/"
@@ -125,7 +148,7 @@ def generate_json(
     order.extend(p for p in available if p not in order)
     if not order:
         raise RuntimeError(
-            "Add GEMINI_API_KEY, OPENROUTER_API_KEY, or GROQ_API_KEY."
+            "Add CLAUDE_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY, or GROQ_API_KEY."
         )
 
     errors = []
