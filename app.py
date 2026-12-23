@@ -5,6 +5,7 @@ import hmac
 import hashlib
 import secrets
 import tempfile
+import zipfile
 import requests
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
@@ -391,6 +392,142 @@ def make_content(topic, channel, style, duration, age, idx=0):
     }
 
 
+
+def analyze_video_for_shorts(video_path, mime_type, api_key, max_clips=5):
+    """Upload a user-provided, rights-cleared video to Gemini and request clip timestamps."""
+    upload_url = "https://generativelanguage.googleapis.com/upload/v1beta/files"
+    with open(video_path, "rb") as source:
+        response = requests.post(
+            upload_url,
+            params={"key": api_key},
+            headers={"X-Goog-Upload-Protocol": "multipart"},
+            files={
+                "metadata": (None, json.dumps({"file": {"display_name": os.path.basename(video_path)}}), "application/json"),
+                "file": (os.path.basename(video_path), source, mime_type),
+            },
+            timeout=900,
+        )
+    response.raise_for_status()
+    file_info = response.json().get("file", {})
+    file_name = file_info.get("name")
+    if not file_name:
+        raise RuntimeError("Gemini tidak mengembalikan ID file video.")
+
+    file_uri = file_info.get("uri")
+    state = file_info.get("state", "")
+    for _ in range(60):
+        if state == "ACTIVE":
+            break
+        if state == "FAILED":
+            raise RuntimeError("Gemini gagal memproses file video.")
+        time.sleep(5)
+        poll = requests.get(
+            f"https://generativelanguage.googleapis.com/v1beta/{file_name}",
+            params={"key": api_key}, timeout=30
+        )
+        poll.raise_for_status()
+        file_info = poll.json()
+        state = file_info.get("state", "")
+        file_uri = file_info.get("uri", file_uri)
+    if state != "ACTIVE" or not file_uri:
+        raise RuntimeError("Pemrosesan video Gemini belum selesai. Coba video yang lebih kecil.")
+
+    prompt = f"""
+Analisis video ini dan pilih maksimal {max_clips} momen terbaik untuk YouTube Shorts.
+Pilih momen yang punya hook kuat, emosi/kejutan/ketegangan, konteks yang cukup, dan bisa dipahami tanpa menyesatkan.
+Jangan mengarang ucapan atau kejadian. Hindari bagian yang melanggar privasi atau hak pihak ketiga.
+Setiap klip harus berdurasi 30 sampai 60 detik, tidak melewati durasi video, dan sebaiknya tidak tumpang tindih.
+Kembalikan JSON saja dengan struktur:
+{{
+ "clips":[
+  {{
+   "title":"judul pendek berbahasa Indonesia",
+   "start_seconds":12.5,
+   "end_seconds":52.0,
+   "reason":"alasan memilih momen ini",
+   "hook":"kalimat hook",
+   "captions":[
+    {{"start":0.0,"end":3.0,"text":"teks subtitle singkat"}}
+   ]
+  }}
+ ]
+}}
+Waktu subtitle relatif terhadap awal klip. Maksimal 12 cue subtitle per klip. Waktu harus akurat terhadap video.
+"""
+    body = {
+        "contents": [{
+            "parts": [
+                {"file_data": {"mime_type": mime_type, "file_uri": file_uri}},
+                {"text": prompt}
+            ]
+        }],
+        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2}
+    }
+    generated = requests.post(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        params={"key": api_key}, json=body, timeout=900
+    )
+    generated.raise_for_status()
+    candidates = generated.json().get("candidates", [])
+    raw = candidates[0]["content"]["parts"][0]["text"] if candidates else ""
+    result = json.loads(raw)
+    return result.get("clips", []), file_name
+
+
+def srt_timestamp(seconds):
+    millis = max(0, int(round(float(seconds) * 1000)))
+    hours, millis = divmod(millis, 3600000)
+    minutes, millis = divmod(millis, 60000)
+    secs, millis = divmod(millis, 1000)
+    return f"{hours:02}:{minutes:02}:{secs:02},{millis:03}"
+
+
+def create_shorts_package(source_path, clips, output_zip):
+    ffmpeg = imageio.get_ffmpeg_exe()
+    with tempfile.TemporaryDirectory(prefix="jurnal-serem-clips-") as workdir:
+        manifest = []
+        for index, clip in enumerate(clips, 1):
+            start = float(clip["start_seconds"])
+            end = float(clip["end_seconds"])
+            duration = end - start
+            if start < 0 or duration < 30 or duration > 60:
+                continue
+            safe_title = "".join(c if c.isalnum() or c in "-_ " else "" for c in str(clip.get("title", f"Short {index}"))).strip()
+            stem = f"short_{index:02d}_{safe_title[:36].replace(' ', '_') or 'clip'}"
+            mp4_path = os.path.join(workdir, stem + ".mp4")
+            srt_path = os.path.join(workdir, stem + ".srt")
+            subprocess.run([
+                ffmpeg, "-y", "-ss", str(start), "-i", source_path, "-t", str(duration),
+                "-vf", "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
+                mp4_path
+            ], check=True, capture_output=True, text=True, timeout=900)
+
+            cues = clip.get("captions", [])
+            srt_lines = []
+            for cue_no, cue in enumerate(cues[:12], 1):
+                cue_start = max(0, min(duration, float(cue.get("start", 0))))
+                cue_end = max(cue_start + 0.2, min(duration, float(cue.get("end", duration))))
+                caption = str(cue.get("text", "")).replace("-->", "→").strip()
+                if caption:
+                    srt_lines.extend([str(cue_no), f"{srt_timestamp(cue_start)} --> {srt_timestamp(cue_end)}", caption, ""])
+            with open(srt_path, "w", encoding="utf-8-sig") as subtitle:
+                subtitle.write("\\n".join(srt_lines))
+            manifest.append({
+                "mp4": mp4_path, "srt": srt_path, "title": clip.get("title", stem),
+                "start": start, "end": end, "reason": clip.get("reason", ""),
+                "hook": clip.get("hook", "")
+            })
+        if not manifest:
+            raise RuntimeError("AI tidak menghasilkan rentang klip valid 30–60 detik.")
+        with zipfile.ZipFile(output_zip, "w", zipfile.ZIP_DEFLATED) as archive:
+            for item in manifest:
+                archive.write(item["mp4"], os.path.basename(item["mp4"]))
+                archive.write(item["srt"], os.path.basename(item["srt"]))
+            archive.writestr("daftar_klip.json", json.dumps(manifest, ensure_ascii=False, indent=2, default=str))
+    return manifest
+
 # ============================================================
 # ANTARMUKA PRODUKSI KONTEN
 # ============================================================
@@ -412,7 +549,7 @@ with st.sidebar:
         "meniru film, karakter, atau karya berhak cipta."
     )
 
-tab1, tab2, tab3, tab4, tab5 = st.tabs([
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
     "🗓️ Generator Harian",
     "📋 Approval & Proyek",
     "🎞️ Render MP4",
@@ -748,6 +885,76 @@ with tab5:
             "OpenRouter tersedia": bool(ai_cfg["openrouter_api_key"]),
             "Urutan utama": "Claude (DataByte) → Gemini → OpenRouter",
         })
+
+
+
+with tab6:
+    st.subheader("✂️ AI Shorts Clipper")
+    st.caption("Unggah video yang kamu miliki atau sudah mendapat izin tertulis untuk dipotong dan dipublikasikan. AI memilih momen terbaik; FFmpeg membuat klip vertikal.")
+    rights_ok = st.checkbox("Saya memiliki hak atau izin yang mengizinkan video ini dipotong dan dipublikasikan.")
+    source_video = st.file_uploader(
+        "Unggah video sumber (MP4, MOV, atau WEBM)",
+        type=["mp4", "mov", "webm"],
+        key="shorts_source_video"
+    )
+    max_clips = st.selectbox("Maksimal jumlah klip", [1, 2, 3, 4, 5], index=2)
+    st.info("Hasil awal berupa MP4 vertikal 9:16 dan file subtitle SRT terpisah. Periksa subtitle dan framing sebelum upload.")
+    if st.button("🔎 Analisis & buat Shorts otomatis", type="primary", use_container_width=True):
+        if not rights_ok:
+            st.error("Konfirmasi hak penggunaan video diperlukan sebelum memproses.")
+        elif source_video is None:
+            st.error("Unggah file video sumber terlebih dahulu.")
+        else:
+            gemini_key = get_ai_config().get("gemini_api_key", "")
+            if not gemini_key:
+                st.error("API key Gemini belum tersedia di pengaturan AI.")
+            else:
+                source_path = None
+                zip_path = None
+                try:
+                    suffix = os.path.splitext(source_video.name)[1].lower() or ".mp4"
+                    mime_type = source_video.type or ("video/mp4" if suffix == ".mp4" else "video/quicktime")
+                    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as temp_source:
+                        temp_source.write(source_video.getbuffer())
+                        source_path = temp_source.name
+                    with st.spinner("Gemini sedang menonton dan menganalisis video. Durasi proses bergantung pada ukuran video..."):
+                        clips, gemini_file_name = analyze_video_for_shorts(
+                            source_path, mime_type, gemini_key, max_clips
+                        )
+                    valid_clips = []
+                    video_duration = None
+                    for clip in clips[:max_clips]:
+                        try:
+                            start = float(clip.get("start_seconds"))
+                            end = float(clip.get("end_seconds"))
+                            if start >= 0 and 30 <= end-start <= 60:
+                                valid_clips.append(clip)
+                        except (TypeError, ValueError):
+                            continue
+                    if not valid_clips:
+                        raise RuntimeError("AI belum menemukan klip 30–60 detik yang valid. Coba video lain atau kurangi jumlah klip.")
+                    with st.spinner("FFmpeg sedang memotong dan mengubah video ke format Shorts..."):
+                        with tempfile.NamedTemporaryFile(delete=False, suffix=".zip") as temp_zip:
+                            zip_path = temp_zip.name
+                        manifest = create_shorts_package(source_path, valid_clips, zip_path)
+                    st.success(f"Berhasil membuat {len(manifest)} klip. Tinjau setiap klip sebelum dipublikasikan.")
+                    for item in manifest:
+                        st.markdown(f"**{item['title']}** · {item['start']:.1f}–{item['end']:.1f} detik")
+                        st.caption(item["reason"])
+                    with open(zip_path, "rb") as package:
+                        st.download_button(
+                            "⬇️ Unduh semua Shorts + subtitle",
+                            package.read(),
+                            file_name="jurnal-serem-shorts.zip",
+                            mime="application/zip",
+                            use_container_width=True
+                        )
+                except Exception as exc:
+                    st.error("Pembuatan Shorts gagal: " + str(exc))
+                finally:
+                    for temp_path in (source_path, zip_path):
+                        if temp_path and os.path.exists(temp_path):
+                            os.remove(temp_path)
 
 
 with tab4:
