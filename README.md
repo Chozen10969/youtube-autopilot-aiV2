@@ -1,36 +1,30 @@
-# Jurnal Serem — YouTube Horror Studio
+# Musik Anak Ceria — Studio Lagu dan Animasi
 
-Studio produksi YouTube faceless untuk cerita horor, mistis, legenda urban, dan misteri Indonesia.
+Aplikasi Streamlit untuk membuat konsep lagu anak Bahasa Indonesia, meninjau lirik, merender video sederhana, lalu mengunggahnya ke YouTube secara manual.
 
-## Format konten
-- Shorts: 30–120 detik untuk jangkauan dan pengenalan serial.
-- Video panjang: 8–15 menit untuk cerita lengkap dan membangun jam tayang.
-- Serial bersambung: karakter dan lokasi konsisten, tiap bagian punya hook dan cliffhanger.
+## Alur penggunaan
+1. Buat lirik dan storyboard dengan AI.
+2. Periksa dan edit judul, lirik, serta deskripsi.
+3. Setujui lirik sebelum proses render.
+4. Render video MP4 dengan suara AI, iringan sintetis, dan visual dekoratif bergerak.
+5. Tonton hasilnya, unduh MP4, lalu gunakan bagian YouTube untuk upload atau menjadwalkan publikasi setelah menyatakan sudah memeriksa konten dan setelan audiens.
 
-## Alur produksi
-1. Buat naskah dan storyboard melalui generator atau Smart Multi-AI.
-2. Periksa judul, naskah, deskripsi, dan adegan.
-3. Setujui konten sebelum render.
-4. Render vertikal MP4 dengan narasi Bahasa Indonesia dan ilustrasi horor 2D.
-5. Tinjau hasil, lalu upload atau jadwalkan ke YouTube.
+## Kemampuan dan batasan saat ini
+- AI menghasilkan lirik orisinal dan storyboard sederhana.
+- Suara menggunakan Edge TTS Bahasa Indonesia yang membacakan lirik; belum menyanyikan lagu secara natural.
+- Musik pengiring berupa melodi sintetis sederhana, bukan aransemen instrumen profesional.
+- Visual saat ini berupa dekorasi 2D bergerak dan teks lirik, belum animasi karakter frame-by-frame.
+- Upload YouTube dilakukan atas tindakan manual pengguna. Tidak ada workflow GitHub Actions otomatis untuk membuat atau mengunggah video.
 
-## Visual dan audio
-Renderer meminta ilustrasi horor 2D sinematik bernuansa Indonesia. Jika layanan gambar tidak tersedia, renderer memakai ilustrasi fallback lokal bernuansa malam/rumah tua. Adegan diberi gerakan kamera zoom yang halus agar tidak hanya menjadi gambar diam. Ini adalah gerakan kamera pada ilustrasi, bukan animasi karakter 2D frame-by-frame penuh. Narasi menggunakan Edge TTS Bahasa Indonesia.
+## Konfigurasi
+Simpan kredensial hanya pada Streamlit Secrets. Jangan pernah memasukkan API key, OAuth secret, atau Supabase service-role key ke file repository.
 
-## Strategi channel
-- Sasaran eksperimen: 3–5 Shorts dan 1–2 video panjang per minggu.
-- Bangun satu atau dua serial unggulan, misalnya misteri desa, rumah kontrakan, atau perjalanan malam.
-- Gunakan cerita orisinal; jangan mengklaim fiksi sebagai kejadian nyata.
-- Hindari gore ekstrem dan aset yang melanggar hak cipta.
-- Pastikan setiap video memiliki nilai kreatif, bukan sekadar produksi massal template.
+Bagian yang diperlukan antara lain:
+- `[youtube]`: `client_id`, `client_secret`, `redirect_uri`
+- `[ai]`: API key dan model untuk provider AI yang digunakan
+- `[supabase]`: `url` dan `service_role_key` untuk penyimpanan token OAuth
 
-## AI provider
-Router menggunakan urutan Claude (DataByte) → Gemini → OpenRouter. Simpan API key hanya di Streamlit Secrets atau GitHub Actions Secrets, jangan pernah di-commit ke repository.
+Pastikan Redirect URI di Google Cloud sama persis dengan alamat aplikasi yang dikonfigurasi.
 
-## GitHub Actions
-Workflow renderer memproses satu job berstatus generated, menyimpan MP4 ke Supabase Storage, lalu workflow publisher berjalan setelah renderer selesai dan mencoba mengunggah job berstatus rendered ke YouTube.
-
-## Catatan
-- Periksa hasil render dan metadata sebelum publikasi.
-- Workflow success belum tentu berarti video sudah terunggah; pastikan log publisher menampilkan URL YouTube atau ID video.
-- Gunakan izin YouTube dan setelan audiens yang sesuai dengan isi sebenarnya.
+## Privasi dan audiens
+Sebelum upload, periksa konten dan pilih deklarasi apakah video memang dibuat khusus untuk anak-anak. Pilihan ini harus mencerminkan isi video yang sebenarnya.

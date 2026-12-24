@@ -1,5 +1,6 @@
 import os
 import json
+import re
 import math
 import hmac
 import hashlib
@@ -355,6 +356,13 @@ def render_song(project, channel):
         temp_paths = [voice_file.name,music_file.name,silent_file.name,final_file.name]
 
         voice_text = project.get("lyric") or project.get("script") or ""
+        # Hilangkan label bagian lirik agar TTS tidak membacakannya.
+        voice_text = "\n".join(
+            line for line in voice_text.splitlines()
+            if not (line.strip().startswith("[") and line.strip().endswith("]"))
+        ).strip()
+        if not voice_text:
+            raise ValueError("Lirik kosong setelah label bagian dihapus.")
         asyncio.run(_save_indonesian_voice(voice_text, voice_file.name))
         create_simple_melody(music_file.name, duration)
 
@@ -442,7 +450,7 @@ with tab2:
                 st.write("Tema:",project["topic"],"· Durasi:",project["duration"],"detik")
                 edited_title = st.text_input("Judul lagu",project["title"],key=f"song_title_{idx}")
                 edited_lyric = st.text_area("Lirik lagu",project["lyric"],height=260,key=f"song_lyric_{idx}")
-                st.text_area("Deskripsi YouTube",project["description"],height=90,key=f"song_desc_{idx}")
+                edited_description = st.text_area("Deskripsi YouTube",project["description"],height=90,key=f"song_desc_{idx}")
                 st.write("Storyboard animasi")
                 for scene in project["storyboard"]:
                     st.markdown(f"**Adegan {scene['adegan']}** — {scene['visual']}")
@@ -451,7 +459,10 @@ with tab2:
                     project["title"]=edited_title.strip() or project["title"]
                     project["lyric"]=edited_lyric
                     project["script"]=edited_lyric
-                    project["description"]=st.session_state.get(f"song_desc_{idx}",project["description"])
+                    project["description"]=edited_description
+                    if not edited_lyric.strip():
+                        st.error("Lirik tidak boleh kosong.")
+                        st.stop()
                     project["approved"]=True
                     project["status"]="Disetujui"
                     st.success("Lagu disetujui.")
@@ -499,8 +510,15 @@ st.divider()
 st.header("📺 Upload dan Jadwalkan YouTube")
 
 
+client_config = None
+client_secret = None
+redirect_uri = None
+youtube = None
+youtube_config_ready = False
+
 try:
     client_config, client_secret, redirect_uri = get_youtube_config()
+    youtube_config_ready = True
 
     # Callback diproses sebelum tombol login dan UI upload
     process_oauth_callback(
@@ -521,7 +539,9 @@ except Exception as exc:
 if youtube is None:
     st.info("Akun YouTube belum terhubung pada sesi browser ini.")
 
-    if st.button(
+    if not youtube_config_ready:
+        st.warning("Lengkapi konfigurasi [youtube] di Streamlit Secrets sebelum menghubungkan akun.")
+    elif st.button(
         "🔐 Hubungkan Google",
         type="primary",
         use_container_width=True
@@ -622,6 +642,15 @@ else:
                 .replace("+00:00", "Z")
             )
 
+    audience_choice = st.selectbox(
+        "Apakah video ini memang dibuat khusus untuk anak-anak?",
+        ["Ya, dibuat khusus untuk anak-anak", "Tidak, bukan khusus untuk anak-anak"],
+        index=0
+    )
+    reviewed_upload = st.checkbox(
+        "Saya sudah menonton dan memeriksa video, audio, judul, deskripsi, serta setelan audiens."
+    )
+
     upload_clicked = st.button(
         "🚀 Upload ke YouTube",
         type="primary",
@@ -629,7 +658,9 @@ else:
     )
 
     if upload_clicked:
-        if video_file is None or not video_title.strip():
+        if not reviewed_upload:
+            st.warning("Centang persetujuan setelah Anda memeriksa video sebelum upload.")
+        elif video_file is None or not video_title.strip():
             st.warning("Pilih video MP4 dan isi judul terlebih dahulu.")
 
         elif (
@@ -668,7 +699,12 @@ else:
                             "description": video_description,
                             "categoryId": "22"
                         },
-                        "status": status
+                        "status": {
+                            **status,
+                            "selfDeclaredMadeForKids": (
+                                audience_choice == "Ya, dibuat khusus untuk anak-anak"
+                            )
+                        }
                     },
                     media_body=MediaFileUpload(
                         temp_path,
