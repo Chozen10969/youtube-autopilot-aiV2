@@ -1,7 +1,7 @@
 import os
 import json
 import re
-from animasi import render_mp3
+from animasi import render, render_mp3
 import math
 import hmac
 import hashlib
@@ -352,9 +352,9 @@ def render_song(project, channel):
         duration = max(12, min(int(project["duration"]), 120))
         voice_file = tempfile.NamedTemporaryFile(delete=False,suffix=".mp3"); voice_file.close()
         music_file = tempfile.NamedTemporaryFile(delete=False,suffix=".wav"); music_file.close()
-        silent_file = tempfile.NamedTemporaryFile(delete=False,suffix=".mp4"); silent_file.close()
+        mix_file = tempfile.NamedTemporaryFile(delete=False,suffix=".wav"); mix_file.close()
         final_file = tempfile.NamedTemporaryFile(delete=False,suffix=".mp4"); final_file.close()
-        temp_paths = [voice_file.name,music_file.name,silent_file.name,final_file.name]
+        temp_paths = [voice_file.name,music_file.name,mix_file.name,final_file.name]
 
         voice_text = project.get("lyric") or project.get("script") or ""
         # Hilangkan label bagian lirik agar TTS tidak membacakannya.
@@ -367,49 +367,14 @@ def render_song(project, channel):
         asyncio.run(_save_indonesian_voice(voice_text, voice_file.name))
         create_simple_melody(music_file.name, duration)
 
-        width,height,fps = 1280,720,12
-        frames = duration * fps
         lines = [x.strip() for x in voice_text.splitlines() if x.strip()]
-        if not lines: lines = [project["title"]]
-        palette = [(255,226,153),(177,229,255),(255,190,213),(195,242,185),(220,199,255)]
-        writer = imageio.get_writer(silent_file.name,fps=fps,codec="libx264",quality=7,macro_block_size=16)
-        try:
-            try:
-                title_font = ImageFont.truetype("DejaVuSans-Bold.ttf",42)
-                lyric_font = ImageFont.truetype("DejaVuSans-Bold.ttf",36)
-                small_font = ImageFont.truetype("DejaVuSans.ttf",22)
-            except Exception:
-                title_font=lyric_font=small_font=ImageFont.load_default()
-            for frame in range(frames):
-                sec = frame / fps
-                idx = min(len(lines)-1,int(sec / duration * len(lines)))
-                bg = palette[idx % len(palette)]
-                img = Image.new("RGB",(width,height),bg)
-                draw = ImageDraw.Draw(img)
-                # Gerakan dekorasi 2D agar video tidak berupa gambar diam.
-                for j in range(18):
-                    x = int((j*91 + sec*(22+j%5)*(-1 if j%2 else 1)) % (width+120))-60
-                    y = int((j*53 + 90*np.sin(sec*1.4+j)) % height)
-                    r = 12 + (j%4)*8
-                    draw.ellipse((x-r,y-r,x+r,y+r),fill=(255,255,255))
-                bob = int(10*np.sin(sec*3))
-                draw.rounded_rectangle((100,190+bob,1180,535+bob),radius=55,fill=(255,255,255))
-                title = project["title"][:55]
-                draw.text((55,45),title,font=title_font,fill=(65,70,100))
-                text = lines[idx][:100]
-                box = draw.multiline_textbbox((0,0),text,font=lyric_font,align="center")
-                tw,th=box[2]-box[0],box[3]-box[1]
-                draw.multiline_text(((width-tw)//2,(height-th)//2+bob),text,font=lyric_font,fill=(55,65,90),align="center")
-                draw.text((55,660),channel+" • Musik Anak",font=small_font,fill=(65,70,100))
-                writer.append_data(np.asarray(img))
-        finally:
-            writer.close()
-
         ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
-        cmd = [ffmpeg,"-y","-i",silent_file.name,"-i",voice_file.name,"-i",music_file.name,
-               "-filter_complex","[1:a]volume=1.0[v];[2:a]volume=0.24[m];[v][m]amix=inputs=2:duration=longest:dropout_transition=2[a]",
-               "-map","0:v:0","-map","[a]","-t",str(duration),"-c:v","copy","-c:a","aac","-b:a","160k","-movflags","+faststart",final_file.name]
+        # Panjang video mengikuti vokal agar lirik lebih pas.
+        cmd = [ffmpeg,"-y","-i",voice_file.name,"-i",music_file.name,
+               "-filter_complex","[1:a]volume=0.24[m];[0:a][m]amix=inputs=2:duration=first[a]",
+               "-map","[a]",mix_file.name]
         subprocess.run(cmd,check=True,capture_output=True,text=True)
+        render(mix_file.name, final_file.name, lines or [project["title"]], project["title"], intro=0)
         with open(final_file.name,"rb") as f: return f.read()
     finally:
         for path in temp_paths:
@@ -511,7 +476,7 @@ with tab4:
 1. Pilih tema dan buat lagu menggunakan AI.
 2. Periksa serta edit lirik, judul, dan deskripsi.
 3. Setujui lagu sebelum render.
-4. Render menghasilkan MP4 landscape 1280×720 pada 12 fps, dengan vokal AI wanita Indonesia, iringan instrumental sintetis sederhana, dan dekorasi animasi 2D bergerak.
+4. Render menghasilkan MP4 landscape 1280×720 pada 24 fps, dengan vokal AI wanita Indonesia, iringan instrumental sintetis sederhana, dan dekorasi animasi 2D bergerak.
 5. Unduh MP4, lalu unggah melalui bagian YouTube di bawah.
 
 **Catatan kemampuan:** suara AI saat ini membacakan lirik, bukan menyanyikan melodi secara natural. Musik pengiring adalah melodi sintetis sederhana, bukan rekaman instrumen profesional. Karakter animasi penuh frame-by-frame belum tersedia.
