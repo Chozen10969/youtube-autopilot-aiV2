@@ -1,6 +1,8 @@
-"""Claude-first AI router with Gemini and OpenRouter fallbacks."""
+"""Claude-first AI router with resilient JSON parsing and provider fallbacks."""
 import json
 import os
+import re
+import time
 from typing import Any
 
 import requests
@@ -16,6 +18,7 @@ ENV_KEYS = {
     "gemini": "GEMINI_API_KEY",
     "openrouter": "OPENROUTER_API_KEY",
 }
+RETRYABLE_STATUS = {408, 429, 500, 502, 503, 504}
 
 
 def configured_providers() -> list[str]:
@@ -23,18 +26,37 @@ def configured_providers() -> list[str]:
 
 
 def _extract_json(raw: str) -> dict[str, Any]:
-    text = str(raw).strip()
-    if text.startswith("```"):
-        text = text.split("\n", 1)[-1]
-    if text.endswith("```"):
-        text = text[:-3].strip()
-    start, end = text.find("{"), text.rfind("}")
-    if start < 0 or end <= start:
-        raise ValueError("Provider response did not contain a JSON object.")
-    value = json.loads(text[start:end + 1])
-    if not isinstance(value, dict):
-        raise ValueError("Provider response JSON must be an object.")
-    return value
+    """Extract a JSON object, tolerating fences, surrounding prose and trailing commas."""
+    text = str(raw or "").strip().lstrip("\ufeff")
+    text = re.sub(r"^\s*```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s*```\s*$", "", text)
+
+    decoder = json.JSONDecoder()
+    # Try each opening brace; this avoids being confused by braces in leading prose.
+    for start, char in enumerate(text):
+        if char != "{":
+            continue
+        candidate = text[start:].strip()
+        try:
+            value, _ = decoder.raw_decode(candidate)
+            if isinstance(value, dict):
+                return value
+        except json.JSONDecodeError:
+            pass
+
+        # Common model formatting error: comma immediately before } or ].
+        repaired = re.sub(r",\s*([}\]])", r"\1", candidate)
+        try:
+            value, _ = decoder.raw_decode(repaired)
+            if isinstance(value, dict):
+                return value
+        except json.JSONDecodeError:
+            pass
+
+    raise ValueError(
+        "Provider response was not a complete valid JSON object. "
+        "The model may have returned truncated or malformed JSON."
+    )
 
 
 def _model(provider: str) -> str:
@@ -42,9 +64,39 @@ def _model(provider: str) -> str:
     model = configured or DEFAULT_MODELS[provider]
     if provider == "gemini":
         model = model.removeprefix("models/").strip("/")
-        if model in {"gemini-2.5-flash", "gemini-2.5-pro"}:
-            model = DEFAULT_MODELS["gemini"]
     return model
+
+
+def _post_with_retry(url: str, *, provider: str, timeout: int, **kwargs):
+    last_error = None
+    attempts = 3 if provider == "gemini" else 2
+    for attempt in range(attempts):
+        try:
+            response = requests.post(url, timeout=timeout, **kwargs)
+            if response.status_code not in RETRYABLE_STATUS:
+                if not response.ok:
+                    raise RuntimeError(
+                        f"{provider.title()} API ({response.status_code}): "
+                        f"{response.text[:500]}"
+                    )
+                return response
+
+            last_error = RuntimeError(
+                f"{provider.title()} API sementara gagal "
+                f"(HTTP {response.status_code}): {response.text[:350]}"
+            )
+        except (requests.Timeout, requests.ConnectionError) as exc:
+            last_error = exc
+
+        if attempt < attempts - 1:
+            retry_after = 0
+            try:
+                retry_after = float(response.headers.get("Retry-After", 0))
+            except (NameError, ValueError, TypeError):
+                pass
+            time.sleep(min(max(retry_after, 2 ** attempt), 12))
+
+    raise last_error or RuntimeError(f"{provider.title()} request failed")
 
 
 def _chat_completion(provider: str, prompt: str, timeout: int) -> dict[str, Any]:
@@ -52,13 +104,17 @@ def _chat_completion(provider: str, prompt: str, timeout: int) -> dict[str, Any]
     model = _model(provider)
     system = (
         "You are a professional YouTube content agent. "
-        "Return one valid JSON object only. Content must be original, safe, "
-        "and factually careful."
+        "Return exactly one complete, syntactically valid JSON object. "
+        "Do not include Markdown fences, comments, or text outside the JSON. "
+        "Use double quotes for every JSON key and string. "
+        "Do not leave trailing commas. Content must be original and safe."
     )
 
     if provider == "claude":
-        response = requests.post(
+        response = _post_with_retry(
             "https://ai.databyte.co.id/gateway/v1/messages",
+            provider=provider,
+            timeout=timeout,
             headers={
                 "x-api-key": key,
                 "anthropic-version": "2023-06-01",
@@ -66,67 +122,86 @@ def _chat_completion(provider: str, prompt: str, timeout: int) -> dict[str, Any]
             },
             json={
                 "model": model,
-                "max_tokens": 4096,
-                "system": system + " Do not use Markdown fences.",
+                "max_tokens": 8192,
+                "system": system,
                 "messages": [{"role": "user", "content": prompt}],
             },
-            timeout=timeout,
         )
-        if not response.ok:
-            raise RuntimeError(f"Claude API ({response.status_code}): {response.text[:500]}")
-        blocks = response.json().get("content", [])
-        return _extract_json("\n".join(
-            block.get("text", "") for block in blocks if block.get("type") == "text"
-        ))
+        payload = response.json()
+        blocks = payload.get("content", [])
+        raw = "\n".join(
+            block.get("text", "")
+            for block in blocks
+            if isinstance(block, dict) and block.get("type") == "text"
+        )
+        if not raw:
+            raise ValueError("Claude response did not contain text content.")
+        return _extract_json(raw)
 
     if provider == "gemini":
         url = (
             "https://generativelanguage.googleapis.com/v1beta/models/"
             + model + ":generateContent"
         )
-        response = requests.post(
+        response = _post_with_retry(
             url,
+            provider=provider,
+            timeout=timeout,
             params={"key": key},
             json={
                 "contents": [{"parts": [{"text": system + "\n\n" + prompt}]}],
                 "generationConfig": {
-                    "temperature": 0.7,
+                    "temperature": 0.5,
                     "responseMimeType": "application/json",
+                    "maxOutputTokens": 8192,
                 },
             },
-            timeout=timeout,
         )
-        if not response.ok:
-            raise RuntimeError(f"Gemini API ({response.status_code}): {response.text[:500]}")
-        parts = response.json()["candidates"][0]["content"]["parts"]
-        return _extract_json("".join(part.get("text", "") for part in parts))
+        payload = response.json()
+        candidates = payload.get("candidates") or []
+        if not candidates:
+            raise ValueError("Gemini response did not contain a candidate.")
+        parts = candidates[0].get("content", {}).get("parts", [])
+        raw = "".join(part.get("text", "") for part in parts if isinstance(part, dict))
+        if not raw:
+            finish = candidates[0].get("finishReason", "unknown")
+            raise ValueError(f"Gemini returned empty content (finishReason={finish}).")
+        return _extract_json(raw)
 
-    endpoint = "https://openrouter.ai/api/v1/chat/completions"
     headers = {
         "Authorization": f"Bearer {key}",
         "Content-Type": "application/json",
+        "HTTP-Referer": "https://youtube-autopilot-aiv2.streamlit.app",
+        "X-Title": "YouTube AutoPilot AI V2",
     }
-    if provider == "openrouter":
-        headers["HTTP-Referer"] = "https://youtube-autopilot-aiv2.streamlit.app"
-        headers["X-Title"] = "YouTube AutoPilot AI V2"
-
-    response = requests.post(
-        endpoint,
+    response = _post_with_retry(
+        "https://openrouter.ai/api/v1/chat/completions",
+        provider=provider,
+        timeout=timeout,
         headers=headers,
         json={
             "model": model,
-            "temperature": 0.7,
+            "temperature": 0.5,
             "response_format": {"type": "json_object"},
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": prompt},
             ],
         },
-        timeout=timeout,
     )
-    if not response.ok:
-        raise RuntimeError(f"{provider.title()} API ({response.status_code}): {response.text[:500]}")
-    return _extract_json(response.json()["choices"][0]["message"]["content"])
+    payload = response.json()
+    choices = payload.get("choices") or []
+    if not choices:
+        raise ValueError("OpenRouter response did not contain choices.")
+    message = choices[0].get("message") or {}
+    raw = message.get("content")
+    if isinstance(raw, list):
+        raw = "".join(
+            item.get("text", "") for item in raw if isinstance(item, dict)
+        )
+    if not isinstance(raw, str) or not raw.strip():
+        raise ValueError("OpenRouter response did not contain JSON text.")
+    return _extract_json(raw)
 
 
 def generate_json(
