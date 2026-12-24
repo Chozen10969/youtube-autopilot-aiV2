@@ -1,6 +1,7 @@
 import os
 import json
 import re
+from animasi import render_mp3
 import math
 import hmac
 import hashlib
@@ -479,11 +480,25 @@ with tab3:
         if not project["approved"]:
             st.warning("Setujui lirik terlebih dahulu pada tab Lirik & Persetujuan.")
         else:
-            st.info("Vokal menggunakan suara AI wanita Indonesia. Musik pengiring dibuat secara sintetis sederhana; suara ini membacakan lirik, belum merupakan nyanyian AI yang natural. Visual berupa animasi dekoratif 2D bergerak, bukan karakter 2D frame-by-frame.")
+            st.caption("Lirik untuk disalin ke aplikasi pembuat lagu:")
+            st.code(project["lyric"], language=None)
+            mp3 = st.file_uploader(
+                "Unggah lagu MP3 (maksimal 4 menit)", type=["mp3"],
+                key=f"mp3_{selected}_{project['title']}")
+            if mp3:
+                st.audio(mp3)
+                st.info("Video memakai lagu Anda dan animasi tiga karakter kartun.")
+            else:
+                st.info("Tanpa MP3, video memakai suara AI yang membacakan lirik (bukan bernyanyi).")
             if st.button("🎬 Buat video lagu anak",type="primary",use_container_width=True):
                 try:
-                    with st.spinner("Membuat vokal AI, musik, dan animasi MP4 1280×720..."):
-                        video_bytes = render_song(project,channel)
+                    with st.spinner("Membuat video 1280×720, bisa beberapa menit..."):
+                        if mp3:
+                            lines = [x.strip() for x in project["lyric"].splitlines()
+                                     if x.strip() and not x.strip().startswith("[")]
+                            video_bytes = render_mp3(mp3.getvalue(), lines, project["title"])
+                        else:
+                            video_bytes = render_song(project,channel)
                     st.video(video_bytes)
                     st.download_button("⬇️ Unduh video MP4",video_bytes,file_name="musik-anak-ceria.mp4",mime="video/mp4",use_container_width=True)
                     st.success("Video selesai. Periksa audio dan visual sebelum upload.")
