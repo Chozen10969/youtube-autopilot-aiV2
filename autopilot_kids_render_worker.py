@@ -16,7 +16,15 @@ def ensure_bucket_mime_types(storage):
     except Exception:
         storage.create_bucket(BUCKET,options={"public":False,"allowed_mime_types":REQUIRED_MIME_TYPES})
         return
-    current=bucket.get("allowed_mime_types") or []
+
+    # supabase-py returns a SyncBucket/Pydantic object, not a dict.
+    current=getattr(bucket,"allowed_mime_types",None)
+    if current is None and hasattr(bucket,"model_dump"):
+        current=bucket.model_dump().get("allowed_mime_types")
+    if current is None and hasattr(bucket,"dict"):
+        current=bucket.dict().get("allowed_mime_types")
+    current=list(current or [])
+
     # An empty/null allow-list means unrestricted; do not narrow it.
     if current:
         merged=sorted(set(current).union(REQUIRED_MIME_TYPES))
