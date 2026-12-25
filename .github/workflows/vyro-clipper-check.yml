@@ -1,0 +1,29 @@
+name: Vyro Clipper Check
+on:
+  push:
+    paths:
+      - "pages/**"
+      - "VYRO_CLIPPER.md"
+      - "requirements.txt"
+      - ".github/workflows/vyro-clipper-check.yml"
+  pull_request:
+    paths:
+      - "pages/**"
+      - "VYRO_CLIPPER.md"
+      - "requirements.txt"
+      - ".github/workflows/vyro-clipper-check.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  syntax-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Validate Vyro Clipper Python syntax
+        run: python -m py_compile "pages/2_✂️_Vyro_Clipper.py"
+      - name: Confirm FFmpeg dependency is declared
+        run: python -c "from pathlib import Path; text=Path('requirements.txt').read_text(); assert 'imageio-ffmpeg' in text or 'imageio[ffmpeg]' in text"
