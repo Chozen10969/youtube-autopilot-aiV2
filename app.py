@@ -384,6 +384,10 @@ def render_song(project, channel):
 # ANTARMUKA MUSIK ANAK
 # ============================================================
 with st.sidebar:
+    st.subheader("Navigasi")
+    st.page_link("app.py", label="Musik Anak", icon="🎵")
+    st.page_link("pages/2_✂️_Vyro_Clipper.py", label="Vyro Clipper", icon="✂️")
+    st.divider()
     st.header("Pengaturan lagu")
     channel = st.text_input("Nama channel", "Musik Anak Ceria")
     style = st.selectbox("Gaya animasi", VISUAL_STYLES)
