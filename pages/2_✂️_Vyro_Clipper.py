@@ -43,7 +43,7 @@ if uploaded:
     try:
         ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
         probe = subprocess.run([ffmpeg, "-i", source_path], capture_output=True, text=True)
-        match = re.search(r"Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)", probe.stderr)
+        match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", probe.stderr)
         duration_total = 0.0
         if match:
             h, m, sec = match.groups()
