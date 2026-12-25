@@ -37,6 +37,7 @@ jobs:
           CLAUDE_MODEL: anthropic/claude-sonnet-5.5
           CLAUDE_BASE_URL: https://ai.databyte.co.id/gateway/v1
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.5-flash-lite
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: python autopilot_kids_worker.py
       - name: Render private review assets
