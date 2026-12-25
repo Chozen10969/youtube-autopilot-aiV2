@@ -386,7 +386,7 @@ def render_song(project, channel):
 with st.sidebar:
     st.subheader("Navigasi")
     st.page_link("app.py", label="Musik Anak", icon="🎵")
-    st.page_link("pages/2_✂️_Vyro_Clipper.py", label="Vyro Clipper", icon="✂️")
+    st.button("✂️ Buka Vyro Clipper", key="open_vyro_clipper", use_container_width=True, on_click=lambda: st.switch_page("pages/2_✂️_Vyro_Clipper.py"))
     st.divider()
     st.header("Pengaturan lagu")
     channel = st.text_input("Nama channel", "Musik Anak Ceria")
