@@ -94,7 +94,7 @@ def frame(t,duration,lyrics,title,w,h,seed,bpm):
     d.text((margin+12*scale,int(h*.045+18*scale)),"MUSIK ANAK CERIA",font=sf,fill="#493B55",anchor="lm")
     return img
 
-def render(audio,output,lines,title,w=960,h=540,seed=0,bpm=110):
+def render(audio,output,lines,title,w=960,h=540,seed=0,bpm=110,intro=None):
     duration=audio_seconds(audio); output=Path(output); output.parent.mkdir(parents=True,exist_ok=True)
     proc=subprocess.Popen([imageio_ffmpeg.get_ffmpeg_exe(),"-y","-loglevel","error","-f","rawvideo","-pix_fmt","rgb24","-s",f"{w}x{h}","-r",str(FPS),"-i","-","-i",str(audio),"-map","0:v:0","-map","1:a:0","-c:v","libx264","-preset","veryfast","-crf","25","-pix_fmt","yuv420p","-af","loudnorm=I=-14:TP=-1.5","-ar","44100","-c:a","aac","-b:a","160k","-t",str(duration),"-movflags","+faststart",str(output)],stdin=subprocess.PIPE)
     try:
