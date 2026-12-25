@@ -18,6 +18,8 @@ jobs:
         with:
           python-version: "3.11"
           cache: "pip"
+      - name: Validate Python syntax
+        run: python -m py_compile autopilot_kids_scheduler.py autopilot_kids_worker.py autopilot_kids_render_worker.py animasi.py
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
