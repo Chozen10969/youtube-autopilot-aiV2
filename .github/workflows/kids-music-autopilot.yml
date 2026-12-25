@@ -26,24 +26,27 @@ jobs:
           pip install -r requirements.txt
       - name: Seed daily queue
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_URL: \${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: python autopilot_kids_scheduler.py
       - name: Generate one due song package
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          CLAUDE_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
+          SUPABASE_URL: \${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          CLAUDE_API_KEY: \${{ secrets.CLAUDE_API_KEY }}
           CLAUDE_MODEL: anthropic/claude-sonnet-5.5
           CLAUDE_BASE_URL: https://ai.databyte.co.id/gateway/v1
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY: \${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: gemini-3.5-flash-lite
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_API_KEY: \${{ secrets.OPENROUTER_API_KEY }}
         run: python autopilot_kids_worker.py
       - name: Render private review assets
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_URL: \${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           AUTOPILOT_VIDEO_BUCKET: autopilot-videos
           AUTOPILOT_TTS_VOICE: id-ID-GadisNeural
+          AUTOPILOT_TTS_RATE: "+8%"
+          AUTOPILOT_TTS_PITCH: "+3Hz"
+          AUTOPILOT_VIDEO_FORMAT: both
         run: python autopilot_kids_render_worker.py
