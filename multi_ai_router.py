@@ -7,13 +7,15 @@ from typing import Any
 
 import requests
 
-PROVIDER_ORDER = ("claude", "gemini", "openrouter")
+PROVIDER_ORDER = ("freellmapi", "claude", "gemini", "openrouter")
 DEFAULT_MODELS = {
+    "freellmapi": "auto",
     "claude": "anthropic/claude-sonnet-5.5",
     "gemini": "gemini-3.8-flash",
     "openrouter": "openrouter/free",
 }
 ENV_KEYS = {
+    "freellmapi": "FREELLMAPI_API_KEY",
     "claude": "CLAUDE_API_KEY",
     "gemini": "GEMINI_API_KEY",
     "openrouter": "OPENROUTER_API_KEY",
@@ -109,6 +111,47 @@ def _chat_completion(provider: str, prompt: str, timeout: int) -> dict[str, Any]
         "Use double quotes for every JSON key and string. "
         "Do not leave trailing commas. Content must be original and safe."
     )
+
+    if provider == "freellmapi":
+        base_url = os.getenv("FREELLMAPI_BASE_URL", "").strip().rstrip("/")
+        if not base_url:
+            raise RuntimeError(
+                "FREELLMAPI_API_KEY is set but FREELLMAPI_BASE_URL is missing. "
+                "Set it to the reachable server URL ending in /v1."
+            )
+        if not base_url.endswith("/v1"):
+            base_url += "/v1"
+        response = _post_with_retry(
+            base_url + "/chat/completions",
+            provider=provider,
+            timeout=timeout,
+            headers={
+                "Authorization": f"Bearer {key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": model,
+                "temperature": 0.5,
+                "response_format": {"type": "json_object"},
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": prompt},
+                ],
+            },
+        )
+        payload = response.json()
+        choices = payload.get("choices") or []
+        if not choices:
+            raise ValueError("FreeLLMAPI response did not contain choices.")
+        message = choices[0].get("message") or {}
+        raw = message.get("content")
+        if isinstance(raw, list):
+            raw = "".join(
+                item.get("text", "") for item in raw if isinstance(item, dict)
+            )
+        if not isinstance(raw, str) or not raw.strip():
+            raise ValueError("FreeLLMAPI response did not contain JSON text.")
+        return _extract_json(raw)
 
     if provider == "claude":
         response = _post_with_retry(
@@ -217,7 +260,7 @@ def generate_json(
     order.extend(p for p in available if p not in order)
     if not order:
         raise RuntimeError(
-            "Add CLAUDE_API_KEY, GEMINI_API_KEY, or OPENROUTER_API_KEY."
+            "Add FREELLMAPI_API_KEY with FREELLMAPI_BASE_URL, CLAUDE_API_KEY, GEMINI_API_KEY, or OPENROUTER_API_KEY."
         )
 
     errors = []
