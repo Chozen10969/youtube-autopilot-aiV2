@@ -16,6 +16,11 @@ Aplikasi Streamlit untuk membuat konsep lagu anak Bahasa Indonesia, meninjau lir
 - Visual saat ini berupa dekorasi 2D bergerak dan teks lirik, belum animasi karakter frame-by-frame.
 - Upload YouTube dilakukan atas tindakan manual pengguna. Tidak ada workflow GitHub Actions otomatis untuk membuat atau mengunggah video.
 
+## AI provider
+- FreeLLMAPI (opsional) menjadi provider pertama melalui endpoint OpenAI-compatible yang dapat dijangkau GitHub Actions.
+- Fallback langsung: Claude (DataByte) → Gemini → OpenRouter.
+- Untuk FreeLLMAPI, atur `FREELLMAPI_API_KEY` dan `FREELLMAPI_BASE_URL` di GitHub Actions Secrets. URL harus dapat dijangkau runner; `localhost` HP tidak dapat digunakan.
+
 ## Konfigurasi
 Simpan kredensial hanya pada Streamlit Secrets. Jangan pernah memasukkan API key, OAuth secret, atau Supabase service-role key ke file repository.
 
