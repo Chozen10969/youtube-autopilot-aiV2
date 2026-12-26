@@ -1,47 +1,21 @@
 """Generate original Indonesian kids-song lyrics and storyboard."""
-import os,json,re,requests
+import os
 from datetime import datetime,timezone
 from supabase import create_client
+from multi_ai_router import generate_json
 
 def env_value(name, default=""):
     value=os.getenv(name)
     return value.strip() if isinstance(value,str) and value.strip() else default
 
-BASE=env_value("CLAUDE_BASE_URL","https://ai.databyte.co.id/gateway/v1").rstrip("/")
-MODEL=env_value("CLAUDE_MODEL","anthropic/claude-sonnet-5.5")
-
 def ask(prompt):
-    system="You are an Indonesian children's songwriter. Return one valid JSON object only. Write original, safe, age-appropriate, singable Bahasa Indonesia lyrics and scene prompts."
-    providers=[]
-    claude_key=env_value("CLAUDE_API_KEY")
-    gemini_key=env_value("GEMINI_API_KEY")
-    openrouter_key=env_value("OPENROUTER_API_KEY")
-    if claude_key:
-        providers.append(("Claude DataByte",lambda:requests.post(BASE+"/chat/completions",headers={"Authorization":"Bearer "+claude_key,"Content-Type":"application/json"},json={"model":MODEL,"temperature":0.7,"response_format":{"type":"json_object"},"messages":[{"role":"system","content":system},{"role":"user","content":prompt}]},timeout=120)))
-    if gemini_key:
-        gemini_model=env_value("GEMINI_MODEL","gemini-3.5-flash-lite").removeprefix("models/")
-        providers.append(("Gemini",lambda:requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{gemini_model}:generateContent",params={"key":gemini_key},json={"contents":[{"parts":[{"text":system+"\n"+prompt}]}],"generationConfig":{"responseMimeType":"application/json"}},timeout=120)))
-    if openrouter_key:
-        openrouter_model=env_value("OPENROUTER_MODEL","openrouter/free")
-        providers.append(("OpenRouter",lambda:requests.post("https://openrouter.ai/api/v1/chat/completions",headers={"Authorization":"Bearer "+openrouter_key,"Content-Type":"application/json"},json={"model":openrouter_model,"response_format":{"type":"json_object"},"messages":[{"role":"system","content":system},{"role":"user","content":prompt}]},timeout=120)))
-    if not providers:
-        raise RuntimeError("No AI key found. Configure CLAUDE_API_KEY (DataByte) or a fallback key in GitHub Secrets.")
-    errors=[]
-    for name,call in providers:
-        try:
-            response=call()
-            if not response.ok:
-                raise RuntimeError(f"HTTP {response.status_code}: {response.text[:300]}")
-            data=response.json()
-            raw=data["candidates"][0]["content"]["parts"][0]["text"] if name=="Gemini" else data["choices"][0]["message"]["content"]
-            raw=re.sub(r"^\s*```(?:json)?|\s*```\s*$","",raw.strip(),flags=re.I)
-            obj=json.loads(raw)
-            if not all(obj.get(k) for k in ("title","lyrics","storyboard")):
-                raise ValueError("Missing title, lyrics, or storyboard.")
-            return obj,name,errors
-        except Exception as exc:
-            errors.append(f"{name}: {type(exc).__name__}: {str(exc)[:250]}")
-    raise RuntimeError("All AI providers failed: "+" | ".join(errors))
+    return generate_json(
+        prompt,
+        task="kids_music",
+        preferred=("freellmapi", "claude", "gemini", "openrouter"),
+        required_keys=("title", "lyrics", "storyboard"),
+        timeout=120,
+    )
 
 def main():
     db=create_client(os.environ["SUPABASE_URL"].strip(),os.environ["SUPABASE_SERVICE_ROLE_KEY"].strip())
