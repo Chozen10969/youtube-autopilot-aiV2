@@ -5,11 +5,13 @@ Workflow ini membuat lirik dan storyboard lagu anak berbahasa Indonesia, lalu me
 ## GitHub Actions secrets
 - SUPABASE_URL
 - SUPABASE_SERVICE_ROLE_KEY
-- CLAUDE_API_KEY (DataByte AI Gateway; prioritas)
+- FREELLMAPI_API_KEY (opsional; token terpadu dari dashboard FreeLLMAPI)
+- FREELLMAPI_BASE_URL (opsional; URL server FreeLLMAPI yang dapat dijangkau GitHub Actions, wajib berakhir dengan `/v1` atau akan ditambahkan otomatis)
+- CLAUDE_API_KEY (DataByte AI Gateway; fallback langsung)
 - GEMINI_API_KEY (fallback opsional)
 - OPENROUTER_API_KEY (fallback opsional)
 
-DataByte dipanggil melalui endpoint kompatibel OpenAI https://ai.databyte.co.id/gateway/v1/chat/completions dengan model anthropic/claude-sonnet-5.5. Jangan gunakan URL localhost OmniRoute di GitHub Actions karena runner tidak dapat mengakses localhost HP Android.
+FreeLLMAPI dipanggil melalui endpoint OpenAI-compatible `/v1/chat/completions` dengan model `auto` secara default. FreeLLMAPI menjadi provider pertama, lalu fallback langsung Claude (DataByte) → Gemini → OpenRouter. Untuk GitHub Actions, `FREELLMAPI_BASE_URL` harus berupa alamat server yang dapat dijangkau runner (misalnya host publik HTTPS). Jangan gunakan `localhost` atau IP lokal HP Android karena runner GitHub tidak dapat mengaksesnya. Simpan token terpadu di `FREELLMAPI_API_KEY`; jangan masukkan key ke kode.
 
 ## Jadwal
 Lima slot per hari: 08.00, 11.00, 14.00, 17.00, dan 20.00 WIB. Cron GitHub dapat berjalan terlambat saat antrean platform padat. Workflow juga bisa dijalankan manual.
