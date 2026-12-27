@@ -109,7 +109,7 @@ def frame(t,duration,lyrics,title,w,h,seed,bpm):
         y=int(h*(.24+.06*(i%2))+math.cos(t*1.4+i)*12*scale)
         d.text((x,y),glyph,font=nf,fill="white",stroke_width=1,stroke_fill="#7A5798")
     if w>h: centers=[int(w*.32),int(w*.5),int(w*.68)]; cs=scale*.78; by=int(h*.49)
-    else: centers=[int(w*.25),int(w*.5),int(w*.75)]; cs=scale*.48; by=int(h*.45)
+    else: centers=[int(w*.25),int(w*.5),int(w*.75)]; cs=scale*1.05; by=int(h*.45)
     for i,cx in enumerate(centers):
         character(d,cx,by,cs,COLORS[(i+seed)%len(COLORS)],t,i*1.7,i,bpm)
     intro=min(3,duration*.05)
