@@ -15,7 +15,7 @@ def font(size):
 
 def audio_seconds(path):
     r=subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-i",str(path)],capture_output=True,text=True)
-    m=re.search(r"Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)",r.stderr)
+    m=re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)",r.stderr)
     if not m: raise RuntimeError("Durasi audio tidak dapat dibaca FFmpeg.")
     h,mi,s=m.groups()
     return min(int(h)*3600+int(mi)*60+float(s),MAX_SECONDS)
