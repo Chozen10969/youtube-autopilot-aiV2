@@ -63,4 +63,9 @@ jobs:
           AUTOPILOT_TTS_RATE: "+8%"
           AUTOPILOT_TTS_PITCH: "+3Hz"
           AUTOPILOT_VIDEO_FORMAT: both
+          AUTOPILOT_VIDEO_PROVIDER: wan22
+          WAN22_RESOLUTION: 480p
+          WAN22_MAX_SCENES: "6"
+          WAN22_ENDPOINT: fal-ai/wan/v2.2-a14b/text-to-video
+          FAL_KEY: ${{ secrets.FAL_KEY }}
         run: python autopilot_kids_render_worker.py
