@@ -38,7 +38,7 @@ def main():
     try:
         lyrics=str(content.get("lyrics") or content.get("lyric") or "")
         lines=[x.strip() for x in lyrics.splitlines() if x.strip() and not (x.strip().startswith("[") and x.strip().endswith("]"))]
-        clean="\\n".join(lines)
+        clean="\n".join(lines)
         if not clean: raise ValueError("Lyrics are empty.")
         title=str(content.get("title") or "Lagu Anak")
         seed=sum(ord(ch) for ch in str(content.get("topic") or title))%3
@@ -65,7 +65,8 @@ def main():
               "voice_type":"cheerful Indonesian spoken TTS, not singing",
               "music_bpm_for_animation":content.get("bpm",110),
               "video_provider":"local_2d",
-              "visual_style":"2D mixed cast: panda, cartoon child and rabbit; simple looping motion",
+              "visual_style":"2D mixed cast: panda, cartoon child and rabbit; beat-synced simple dance, blink and expression animation",
+              "motion_sync":"BPM-based animation timing; mouth movement is rhythmic approximation, not phoneme-level lip sync",
               "formats":list(uploaded.keys()),"approved_for_publishing":False,
               "rendered_at":datetime.now(timezone.utc).isoformat()}
         db.table("autopilot_jobs").update({"status":"needs_review","payload":{**payload,"render":meta},
