@@ -26,7 +26,7 @@ def _duration_seconds(audio_path):
         capture_output=True, text=True, check=False
     )
     import re
-    match = re.search(r"Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)", result.stderr)
+    match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", result.stderr)
     if not match:
         raise RuntimeError("Tidak bisa membaca durasi audio.")
     h, m, s = match.groups()
@@ -119,7 +119,7 @@ def render_wan22(audio_path, content, lines, output_dir):
 
         concat_file = temp / "concat.txt"
         concat_file.write_text(
-            "".join(f"file '{p.as_posix()}'\\n" for p in clips),
+            "".join(f"file '{p.as_posix()}'\n" for p in clips),
             encoding="utf-8"
         )
         silent = temp / "wan-scenes.mp4"
