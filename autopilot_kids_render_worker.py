@@ -45,8 +45,21 @@ def main():
             work=Path(td); mp3=work/"kids-voice-preview.mp3"
             asyncio.run(edge_tts.Communicate(clean,VOICE,rate=VOICE_RATE,pitch=VOICE_PITCH).save(str(mp3)))
             audio=mp3.read_bytes()
+            actual_provider=VIDEO_PROVIDER
+            fallback_reason=None
             if VIDEO_PROVIDER == "wan22":
-                variants=render_wan22(mp3,content,lines,work/"videos")
+                try:
+                    variants=render_wan22(mp3,content,lines,work/"videos")
+                except Exception as exc:
+                    error_text=str(exc).lower()
+                    balance_exhausted=("exhausted balance" in error_text or
+                                       ("user is locked" in error_text and "balance" in error_text))
+                    if not balance_exhausted:
+                        raise
+                    fallback_reason="Saldo fal.ai habis; otomatis beralih ke renderer lokal gratis."
+                    print(f"Wan 2.2 balance exhausted; falling back to local 2D renderer. Details: {str(exc)[:500]}")
+                    actual_provider="local"
+                    variants=render_variants(audio,lines,title,work/"videos",seed=seed,formats=VIDEO_FORMAT,bpm=content.get("bpm",110))
             elif VIDEO_PROVIDER == "local":
                 variants=render_variants(audio,lines,title,work/"videos",seed=seed,formats=VIDEO_FORMAT,bpm=content.get("bpm",110))
             else:
@@ -69,11 +82,12 @@ def main():
               "voice_rate":VOICE_RATE,"voice_pitch":VOICE_PITCH,
               "voice_type":"cheerful Indonesian spoken TTS, not singing",
               "music_bpm_for_animation":content.get("bpm",110),
-              "video_provider":VIDEO_PROVIDER,
-              "visual_style":"Wan 2.2 cloud-generated animated scenes" if VIDEO_PROVIDER=="wan22" else "local 2D cartoon renderer",
-              "wan22_model":video_meta.get("model") if VIDEO_PROVIDER=="wan22" else None,
-              "wan22_resolution":video_meta.get("resolution") if VIDEO_PROVIDER=="wan22" else None,
-              "wan22_scene_count":video_meta.get("scene_count") if VIDEO_PROVIDER=="wan22" else None,
+              "video_provider":actual_provider,
+              "visual_style":"Wan 2.2 cloud-generated animated scenes" if actual_provider=="wan22" else "local 2D cartoon renderer",
+              "wan22_model":video_meta.get("model") if actual_provider=="wan22" else None,
+              "wan22_resolution":video_meta.get("resolution") if actual_provider=="wan22" else None,
+              "wan22_scene_count":video_meta.get("scene_count") if actual_provider=="wan22" else None,
+              "wan22_fallback_reason":fallback_reason,
               "formats":list(uploaded.keys()),"approved_for_publishing":False,
               "rendered_at":datetime.now(timezone.utc).isoformat()}
         db.table("autopilot_jobs").update({"status":"needs_review","payload":{**payload,"render":meta},
