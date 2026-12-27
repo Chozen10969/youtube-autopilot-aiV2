@@ -17,7 +17,7 @@ def main():
           "scheduled_for":local.astimezone(timezone.utc).isoformat(),"local_date":now.date().isoformat(),
           "slot_wib":slot.strftime("%H:%M"),"status":"queued",
           "payload":{"channel":os.getenv("AUTOPILOT_CHANNEL","Musik Anak Ceria"),"topic":topic,
-            "age":"Anak-anak usia 2–8 tahun","style":"Kartun 2D cerah dengan karakter hewan orisinal",
+            "age":"Anak-anak usia 2–8 tahun","style":"Kartun 2D cerah dengan karakter campuran panda, anak kartun, dan kelinci",
             "format":"kids_song","video_formats":["youtube_16_9","shorts_9_16"],"duration":120,
             "made_for_kids":True,"approved":False,"timezone":"Asia/Jakarta"}})
     result=db.table("autopilot_jobs").upsert(rows,on_conflict="job_key",ignore_duplicates=True).execute()
