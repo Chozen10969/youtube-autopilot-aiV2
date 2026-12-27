@@ -1,36 +1,34 @@
 # Musik Anak Ceria — Studio Lagu dan Animasi
 
-Aplikasi Streamlit untuk membuat konsep lagu anak Bahasa Indonesia, meninjau lirik, merender video sederhana, lalu mengunggahnya ke YouTube secara manual.
+Studio produksi lagu anak Bahasa Indonesia dengan lirik orisinal, suara AI, musik pengiring, dan animasi kartun 2D.
 
-## Alur penggunaan
-1. Buat lirik dan storyboard dengan AI.
-2. Periksa dan edit judul, lirik, serta deskripsi.
-3. Setujui lirik sebelum proses render.
-4. Render video MP4 dengan suara AI, iringan sintetis, dan visual dekoratif bergerak.
-5. Tonton hasilnya, unduh MP4, lalu gunakan bagian YouTube untuk upload atau menjadwalkan publikasi setelah menyatakan sudah memeriksa konten dan setelan audiens.
+## Mesin video gratis (default AutoPilot V2)
 
-## Mesin animasi Wan 2.2 cloud
-- Worker GitHub Actions dapat memakai Wan 2.2 A14B melalui fal.ai (`FAL_KEY` di GitHub Secrets).
-- Video dibuat dari storyboard menjadi beberapa klip pendek, lalu disambung dan disesuaikan dengan audio.
-- Output horizontal dan vertikal disimpan privat di Supabase untuk ditinjau.
-- API Wan 2.2 fal.ai berbayar per detik; konfigurasi awal 480p dan maksimal 6 adegan. Endpoint model yang dipakai dijadwalkan dihapus 4 Januari 2027, sehingga perlu migrasi setelah tanggal tersebut.
+- Renderer lokal memakai Pillow untuk menggambar karakter dan adegan 2D, lalu FFmpeg untuk membuat MP4.
+- Pemeran campuran konsisten: panda, anak kartun, dan kelinci.
+- Gerakan sederhana berulang: badan memantul, tangan melambai, kaki bergerak, ekspresi/mulut berubah.
+- Lirik tampil sebagai teks dan latar berganti secara berkala.
+- Menghasilkan format YouTube 16:9 (960x540) dan Shorts 9:16 (540x960).
+- Worker GitHub Actions menggunakan `AUTOPILOT_VIDEO_PROVIDER=local`; tidak memanggil Wan 2.2, fal.ai, atau API video berbayar.
+- File MP4 dan MP3 disimpan privat di bucket Supabase `autopilot-videos` untuk ditinjau. Tidak ada upload YouTube otomatis dari worker render.
 
-## Kemampuan dan batasan saat ini
-- AI menghasilkan lirik orisinal dan storyboard sederhana.
-- Suara menggunakan Edge TTS Bahasa Indonesia yang membacakan lirik; belum menyanyikan lagu secara natural.
-- Musik pengiring berupa melodi sintetis sederhana, bukan aransemen instrumen profesional.
-- Visual saat ini berupa dekorasi 2D bergerak dan teks lirik, belum animasi karakter frame-by-frame.
-- Upload YouTube dilakukan atas tindakan manual pengguna. Tidak ada workflow GitHub Actions otomatis untuk membuat atau mengunggah video.
+## Jalankan uji renderer tanpa API AI
 
-## Konfigurasi
-Simpan kredensial hanya pada Streamlit Secrets. Jangan pernah memasukkan API key, OAuth secret, atau Supabase service-role key ke file repository.
+1. Buka GitHub → Actions → **Kids Music AutoPilot**.
+2. Pilih **Run workflow**.
+3. Pilih mode **render-test**.
+4. Jalankan workflow dan periksa langkah **Smoke test both video formats**.
 
-Bagian yang diperlukan antara lain:
-- `[youtube]`: `client_id`, `client_secret`, `redirect_uri`
-- `[ai]`: API key dan model untuk provider AI yang digunakan
-- `[supabase]`: `url` dan `service_role_key` untuk penyimpanan token OAuth
+Mode ini membuat audio uji lokal, merender dua format, dan memeriksa file MP4. Mode `full` tetap membuat job baru, memerlukan kredensial AI dan Supabase, lalu merender aset privat.
 
-Pastikan Redirect URI di Google Cloud sama persis dengan alamat aplikasi yang dikonfigurasi.
+## Batasan
 
-## Privasi dan audiens
-Sebelum upload, periksa konten dan pilih deklarasi apakah video memang dibuat khusus untuk anak-anak. Pilihan ini harus mencerminkan isi video yang sebenarnya.
+- Render video tidak memakai kredit video AI, tetapi memakai waktu komputasi GitHub Actions.
+- Visual adalah animasi 2D berbasis bentuk/vektor yang digambar per frame, bukan video generatif 3D.
+- Gerakan bersifat sederhana dan berulang, bukan lip-sync presisi atau koreografi kompleks.
+- Edge TTS membacakan lirik; belum menghasilkan penyanyi yang benar-benar bernyanyi. Musik pengiring sintetis tetap sederhana.
+- Periksa hasil dan deklarasi audiens sebelum mengunggah ke YouTube.
+
+## Dependensi
+
+Pillow untuk gambar, imageio-ffmpeg untuk FFmpeg, Edge TTS untuk suara, dan Supabase untuk penyimpanan. Tidak diperlukan `FAL_KEY` atau paket fal-client untuk jalur render lokal.
