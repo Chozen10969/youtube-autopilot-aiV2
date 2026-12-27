@@ -155,9 +155,11 @@ def render_wan22(audio_path, content, lines, output_dir):
             "path": str(portrait), "filename": portrait.name,
             "duration_seconds": round(duration, 2), "width": 540, "height": 960
         },
-        "provider": "fal.ai",
-        "model": ENDPOINT,
-        "resolution": RESOLUTION,
-        "scene_count": len(prompts),
-        "scene_seconds": 5.06,
+        "_meta": {
+            "provider": "fal.ai",
+            "model": ENDPOINT,
+            "resolution": RESOLUTION,
+            "scene_count": len(prompts),
+            "scene_seconds": 5.06,
+        },
     }
