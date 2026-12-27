@@ -9,6 +9,12 @@ Aplikasi Streamlit untuk membuat konsep lagu anak Bahasa Indonesia, meninjau lir
 4. Render video MP4 dengan suara AI, iringan sintetis, dan visual dekoratif bergerak.
 5. Tonton hasilnya, unduh MP4, lalu gunakan bagian YouTube untuk upload atau menjadwalkan publikasi setelah menyatakan sudah memeriksa konten dan setelan audiens.
 
+## Mesin animasi Wan 2.2 cloud
+- Worker GitHub Actions dapat memakai Wan 2.2 A14B melalui fal.ai (`FAL_KEY` di GitHub Secrets).
+- Video dibuat dari storyboard menjadi beberapa klip pendek, lalu disambung dan disesuaikan dengan audio.
+- Output horizontal dan vertikal disimpan privat di Supabase untuk ditinjau.
+- API Wan 2.2 fal.ai berbayar per detik; konfigurasi awal 480p dan maksimal 6 adegan. Endpoint model yang dipakai dijadwalkan dihapus 4 Januari 2027, sehingga perlu migrasi setelah tanggal tersebut.
+
 ## Kemampuan dan batasan saat ini
 - AI menghasilkan lirik orisinal dan storyboard sederhana.
 - Suara menggunakan Edge TTS Bahasa Indonesia yang membacakan lirik; belum menyanyikan lagu secara natural.
