@@ -1,4 +1,4 @@
-"""Two-format animated 2D renderer for Indonesian kids music."""
+"""Offline 2D cartoon renderer for Indonesian kids music (no paid video API)."""
 import math, re, subprocess, tempfile
 from pathlib import Path
 import imageio_ffmpeg
@@ -15,36 +15,69 @@ def font(size):
 
 def audio_seconds(path):
     r=subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-i",str(path)],capture_output=True,text=True)
-    m=re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)",r.stderr)
+    m=re.search(r"Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)",r.stderr)
     if not m: raise RuntimeError("Durasi audio tidak dapat dibaca FFmpeg.")
     h,mi,s=m.groups()
     return min(int(h)*3600+int(mi)*60+float(s),MAX_SECONDS)
 
-def character(d,cx,cy,scale,color,t,phase,kind,bpm):
+def character(d,cx,cy,scale,outfit,t,phase,kind,bpm):
+    """Draw a distinct panda, cartoon child, or rabbit with gentle looping motion."""
     beat=max(60,min(int(bpm or 110),160))/60
     r=58*scale
-    cy-=abs(math.sin(t*beat*math.pi*2+phase))*17*scale
+    bob=abs(math.sin(t*beat*math.pi*2+phase))*12*scale
+    cy-=bob
     outline="#493B55"
+    skin="#F6C49D"
+    dark="#393447"
+    # Legs and shoes move gently; torso is visible rather than a floating face.
+    swing=math.sin(t*beat*math.pi+phase)*10*scale
+    torso_top=cy+r*.72
+    torso_bottom=cy+r*1.72
+    d.rounded_rectangle((cx-r*.62,torso_top,cx+r*.62,torso_bottom),radius=int(18*scale),fill=outfit,outline=outline,width=max(2,int(3*scale)))
+    d.line((cx-r*.30,torso_bottom,cx-r*.34+swing,cy+r*2.05),fill=outline,width=max(5,int(10*scale)))
+    d.line((cx+r*.30,torso_bottom,cx+r*.34-swing,cy+r*2.05),fill=outline,width=max(5,int(10*scale)))
+    d.ellipse((cx-r*.58+swing,cy+r*1.96,cx-r*.12+swing,cy+r*2.18),fill="#FFF4E8",outline=outline,width=max(1,int(2*scale)))
+    d.ellipse((cx+r*.12-swing,cy+r*1.96,cx+r*.58-swing,cy+r*2.18),fill="#FFF4E8",outline=outline,width=max(1,int(2*scale)))
+    arm=math.sin(t*beat*math.pi+phase)*22*scale
+    d.line((cx-r*.55,cy+r*.88,cx-r*1.02,cy+r*.52+arm),fill=outfit,width=max(6,int(14*scale)))
+    d.line((cx+r*.55,cy+r*.88,cx+r*1.02,cy+r*.52-arm),fill=outfit,width=max(6,int(14*scale)))
+    d.ellipse((cx-r*1.13,cy+r*.42+arm,cx-r*.88,cy+r*.68+arm),fill=skin if kind==1 else "#FFF4E8",outline=outline,width=max(1,int(2*scale)))
+    d.ellipse((cx+r*.88,cy+r*.42-arm,cx+r*1.13,cy+r*.68-arm),fill=skin if kind==1 else "#FFF4E8",outline=outline,width=max(1,int(2*scale)))
+
+    # Ears and hair are drawn behind the face to make each cast member recognizable.
+    if kind==0:  # panda
+        d.ellipse((cx-r*.88,cy-r*1.02,cx-r*.35,cy-r*.48),fill=dark,outline=outline,width=max(1,int(2*scale)))
+        d.ellipse((cx+r*.35,cy-r*1.02,cx+r*.88,cy-r*.48),fill=dark,outline=outline,width=max(1,int(2*scale)))
+        face="#FFF9EF"
+    elif kind==1:  # child
+        face=skin
+        d.pieslice((cx-r*.98,cy-r*1.12,cx+r*.98,cy+r*.25),180,360,fill="#5B382B",outline=outline,width=max(1,int(2*scale)))
+        d.ellipse((cx-r*.92,cy-r*.42,cx-r*.70,cy-r*.08),fill=skin,outline=outline,width=max(1,int(2*scale)))
+        d.ellipse((cx+r*.70,cy-r*.42,cx+r*.92,cy-r*.08),fill=skin,outline=outline,width=max(1,int(2*scale)))
+    else:  # rabbit
+        d.ellipse((cx-r*.72,cy-r*1.92,cx-r*.08,cy-r*.48),fill="#FFF9EF",outline=outline,width=max(2,int(3*scale)))
+        d.ellipse((cx+r*.08,cy-r*1.92,cx+r*.72,cy-r*.48),fill="#FFF9EF",outline=outline,width=max(2,int(3*scale)))
+        d.ellipse((cx-r*.56,cy-r*1.72,cx-r*.24,cy-r*.66),fill="#F5A9B8")
+        d.ellipse((cx+r*.24,cy-r*1.72,cx+r*.56,cy-r*.66),fill="#F5A9B8")
+        face="#FFF9EF"
+
+    d.ellipse((cx-r,cy-r,cx+r,cy+r),fill=face,outline=outline,width=max(2,int(4*scale)))
     if kind==0:
-        for dx in (-.62,.62):
-            d.ellipse((cx+dx*r-r*.28,cy-r*1.13,cx+dx*r+r*.28,cy-r*.60),fill=outline)
+        for dx in (-.38,.38):
+            d.ellipse((cx+dx*r-r*.24,cy-r*.34,cx+dx*r+r*.24,cy+r*.18),fill=dark)
     elif kind==1:
-        for dx in (-.48,.48):
-            d.ellipse((cx+dx*r-r*.2,cy-r*1.75,cx+dx*r+r*.2,cy-r*.45),fill=color,outline=outline,width=max(2,int(3*scale)))
-    else:
-        for dx in (-.68,.68):
-            d.ellipse((cx+dx*r-r*.25,cy-r*1.22,cx+dx*r+r*.25,cy-r*.72),fill=color,outline=outline,width=max(2,int(3*scale)))
-    arm=math.sin(t*beat*math.pi+phase)*24*scale
-    d.line((cx-r*.72,cy+8*scale,cx-r*1.22,cy-18*scale+arm),fill=color,width=max(5,int(15*scale)))
-    d.line((cx+r*.72,cy+8*scale,cx+r*1.22,cy-18*scale-arm),fill=color,width=max(5,int(15*scale)))
-    d.ellipse((cx-r,cy-r,cx+r,cy+r),fill=color,outline=outline,width=max(2,int(4*scale)))
+        d.pieslice((cx-r*.94,cy-r*1.08,cx+r*.94,cy-r*.08),180,350,fill="#5B382B")
     for dx in (-.34,.34):
-        d.ellipse((cx+dx*r-r*.12,cy-r*.22,cx+dx*r+r*.12,cy+r*.08),fill="white")
-        d.ellipse((cx+dx*r-r*.055,cy-r*.12,cx+dx*r+r*.055,cy+r*.02),fill="#292536")
-    if math.sin(t*beat*math.pi*2+phase)>.12:
-        d.ellipse((cx-r*.19,cy+r*.25,cx+r*.19,cy+r*.58),fill="#7B334A")
+        d.ellipse((cx+dx*r-r*.105,cy-r*.18,cx+dx*r+r*.105,cy+r*.12),fill="white")
+        d.ellipse((cx+dx*r-r*.045,cy-r*.10,cx+dx*r+r*.045,cy+r*.07),fill=dark)
+    if kind==2:
+        d.ellipse((cx-r*.10,cy+r*.12,cx+r*.10,cy+r*.27),fill="#E98E9E")
+        d.line((cx-r*.10,cy+r*.26,cx-r*.28,cy+r*.36),fill=outline,width=max(1,int(2*scale)))
+        d.line((cx+r*.10,cy+r*.26,cx+r*.28,cy+r*.36),fill=outline,width=max(1,int(2*scale)))
+    elif math.sin(t*beat*math.pi*2+phase)>.12:
+        d.ellipse((cx-r*.18,cy+r*.20,cx+r*.18,cy+r*.55),fill="#7B334A")
     else:
-        d.arc((cx-r*.2,cy+r*.18,cx+r*.2,cy+r*.53),5,175,fill=outline,width=max(2,int(3*scale)))
+        d.arc((cx-r*.20,cy+r*.16,cx+r*.20,cy+r*.52),5,175,fill=outline,width=max(2,int(3*scale)))
     d.ellipse((cx-r*.72,cy+r*.18,cx-r*.48,cy+r*.34),fill="#F7A6A6")
     d.ellipse((cx+r*.48,cy+r*.18,cx+r*.72,cy+r*.34),fill="#F7A6A6")
 
@@ -75,9 +108,10 @@ def frame(t,duration,lyrics,title,w,h,seed,bpm):
         x=int(w*(.18+.32*i)+math.sin(t*1.7+i)*18*scale)
         y=int(h*(.24+.06*(i%2))+math.cos(t*1.4+i)*12*scale)
         d.text((x,y),glyph,font=nf,fill="white",stroke_width=1,stroke_fill="#7A5798")
-    if w>h: centers=[int(w*.32),int(w*.5),int(w*.68)]; cs=scale*1.05; by=int(h*.60)
-    else: centers=[int(w*.25),int(w*.5),int(w*.75)]; cs=scale*.82; by=int(h*.55)
-    for i,cx in enumerate(centers): character(d,cx,by,cs,COLORS[(i+seed)%len(COLORS)],t,i*1.7,i,bpm)
+    if w>h: centers=[int(w*.32),int(w*.5),int(w*.68)]; cs=scale*.78; by=int(h*.49)
+    else: centers=[int(w*.25),int(w*.5),int(w*.75)]; cs=scale*.48; by=int(h*.45)
+    for i,cx in enumerate(centers):
+        character(d,cx,by,cs,COLORS[(i+seed)%len(COLORS)],t,i*1.7,i,bpm)
     intro=min(3,duration*.05)
     if t<intro: text=title
     else:
