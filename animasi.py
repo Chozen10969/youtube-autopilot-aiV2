@@ -23,16 +23,17 @@ def audio_seconds(path):
 def character(d,cx,cy,scale,outfit,t,phase,kind,bpm):
     """Draw a distinct panda, cartoon child, or rabbit with gentle looping motion."""
     beat=max(60,min(int(bpm or 110),160))/60
+    cycle=t*beat*math.pi*2+phase
     r=58*scale
-    bob=abs(math.sin(t*beat*math.pi*2+phase))*12*scale
-    # Gentle side-to-side dance sway and a small hop keep the cast lively.
-    cx += math.sin(t*beat*math.pi+phase)*9*scale
+    # Every character gets a slightly different dance: hop, sway and alternating foot taps.
+    bob=(abs(math.sin(cycle))*15 + max(0,math.sin(cycle*0.5))*5)*scale
+    cx += math.sin(cycle*.5)*13*scale
     cy -= bob
     outline="#493B55"
     skin="#F6C49D"
     dark="#393447"
     # Legs and shoes move gently; torso is visible rather than a floating face.
-    swing=math.sin(t*beat*math.pi+phase)*10*scale
+    swing=math.sin(cycle)*13*scale
     torso_top=cy+r*.72
     torso_bottom=cy+r*1.72
     d.rounded_rectangle((cx-r*.62,torso_top,cx+r*.62,torso_bottom),radius=int(18*scale),fill=outfit,outline=outline,width=max(2,int(3*scale)))
@@ -40,11 +41,16 @@ def character(d,cx,cy,scale,outfit,t,phase,kind,bpm):
     d.line((cx+r*.30,torso_bottom,cx+r*.34-swing,cy+r*2.05),fill=outline,width=max(5,int(10*scale)))
     d.ellipse((cx-r*.58+swing,cy+r*1.96,cx-r*.12+swing,cy+r*2.18),fill="#FFF4E8",outline=outline,width=max(1,int(2*scale)))
     d.ellipse((cx+r*.12-swing,cy+r*1.96,cx+r*.58-swing,cy+r*2.18),fill="#FFF4E8",outline=outline,width=max(1,int(2*scale)))
-    arm=math.sin(t*beat*math.pi+phase)*22*scale
-    d.line((cx-r*.55,cy+r*.88,cx-r*1.02,cy+r*.52+arm),fill=outfit,width=max(6,int(14*scale)))
-    d.line((cx+r*.55,cy+r*.88,cx+r*1.02,cy+r*.52-arm),fill=outfit,width=max(6,int(14*scale)))
-    d.ellipse((cx-r*1.13,cy+r*.42+arm,cx-r*.88,cy+r*.68+arm),fill=skin if kind==1 else "#FFF4E8",outline=outline,width=max(1,int(2*scale)))
-    d.ellipse((cx+r*.88,cy+r*.42-arm,cx+r*1.13,cy+r*.68-arm),fill=skin if kind==1 else "#FFF4E8",outline=outline,width=max(1,int(2*scale)))
+    # Arms alternate between waving high and swinging outward on the beat.
+    wave=math.sin(cycle)
+    left_y=cy+r*(.52-.42*wave)
+    right_y=cy+r*(.52+.42*wave)
+    left_x=cx-r*(1.02+.10*math.cos(cycle))
+    right_x=cx+r*(1.02+.10*math.cos(cycle))
+    d.line((cx-r*.55,cy+r*.88,left_x,left_y),fill=outfit,width=max(6,int(14*scale)))
+    d.line((cx+r*.55,cy+r*.88,right_x,right_y),fill=outfit,width=max(6,int(14*scale)))
+    d.ellipse((left_x-r*.12,left_y-r*.12,left_x+r*.12,left_y+r*.12),fill=skin if kind==1 else "#FFF4E8",outline=outline,width=max(1,int(2*scale)))
+    d.ellipse((right_x-r*.12,right_y-r*.12,right_x+r*.12,right_y+r*.12),fill=skin if kind==1 else "#FFF4E8",outline=outline,width=max(1,int(2*scale)))
 
     # Ears and hair are drawn behind the face to make each cast member recognizable.
     if kind==0:  # panda
@@ -101,12 +107,15 @@ def wrap_text(d,text,f,max_width):
     return out or [""]
 
 def frame(t,duration,lyrics,title,w,h,seed,bpm):
-    sky,ground,accent=THEMES[int(t//18)%len(THEMES)]
+    intro=min(3,duration*.05)
+    lyric_step=max(duration-intro,.1)/max(len(lyrics),1)
+    lyric_index=0 if t<intro else min(int((t-intro)/lyric_step),len(lyrics)-1)
+    sky,ground,accent=THEMES[(lyric_index//2+seed)%len(THEMES)]
     img=Image.new("RGB",(w,h),sky); d=ImageDraw.Draw(img)
     scale=min(w/960,h/540); sun=int(42*scale)
     d.ellipse((w-sun*3,sun,w-sun,sun*3),fill=accent)
     for i in range(3):
-        x=int(((i*370+t*18)%(w+220))-110); y=int(h*(.15+.08*(i%2)))
+        x=int(((i*370+t*(24+i*7))%(w+220))-110); y=int(h*(.15+.08*(i%2))+math.sin(t*.8+i)*5*scale)
         for dx,rr in ((0,24),(28,32),(62,22)):
             r=int(rr*scale); d.ellipse((x+int(dx*scale)-r,y-r,x+int(dx*scale)+r,y+r),fill="white")
     gy=int(h*.70)
@@ -117,9 +126,13 @@ def frame(t,duration,lyrics,title,w,h,seed,bpm):
         x=int(w*(.14+.24*i)+math.sin(t*1.7+i)*18*scale)
         y=int(h*(.22+.07*(i%2))+math.cos(t*1.4+i)*12*scale)
         d.text((x,y),glyph,font=nf,fill="white",stroke_width=1,stroke_fill="#7A5798")
+    # A gently scrolling foreground creates parallax.
+    for i in range(7):
+        fx=int(((i*173-t*13)%(w+80))-40); fy=int(h*.88)
+        d.ellipse((fx-18*scale,fy-5*scale,fx+18*scale,fy+5*scale),fill="#5BA85B")
     # Small flowers and stars add visual detail without external image assets.
-    for i in range(5):
-        fx=int(w*(.08+.21*i)); fy=int(h*.83)
+    for i in range(6):
+        fx=int(w*(.06+.18*i)+math.sin(t*.9+i)*8*scale); fy=int(h*.83)
         d.line((fx,fy,fx,fy-int(22*scale)),fill="#397D4B",width=max(2,int(3*scale)))
         fr=max(3,int(5*scale))
         d.ellipse((fx-fr,fy-int(27*scale)-fr,fx+fr,fy-int(27*scale)+fr),fill="#FFF2A8")
@@ -128,11 +141,8 @@ def frame(t,duration,lyrics,title,w,h,seed,bpm):
     for i,cx in enumerate(centers):
         drift=math.sin(t*max(60,min(int(bpm or 110),160))/60*math.pi+i*1.9)*w*.012
         character(d,int(cx+drift),by,cs,COLORS[(i+seed)%len(COLORS)],t,i*1.7,i,bpm)
-    intro=min(3,duration*.05)
     if t<intro: text=title
-    else:
-        step=max(duration-intro,.1)/max(len(lyrics),1)
-        text=lyrics[min(int((t-intro)/step),len(lyrics)-1)]
+    else: text=lyrics[lyric_index]
     ch=int(h*(.17 if w>h else .14)); cy=h-ch-int(h*.055); margin=int(w*.055)
     d.rounded_rectangle((margin,cy,w-margin,cy+ch),radius=max(14,int(ch*.22)),fill="white")
     fs=max(18,int(min(w*.052,ch*.42))); f=font(fs)
@@ -149,7 +159,13 @@ def render(audio,output,lines,title,w=960,h=540,seed=0,bpm=110,intro=None):
     proc=subprocess.Popen([imageio_ffmpeg.get_ffmpeg_exe(),"-y","-loglevel","error","-f","rawvideo","-pix_fmt","rgb24","-s",f"{w}x{h}","-r",str(FPS),"-i","-","-i",str(audio),"-map","0:v:0","-map","1:a:0","-c:v","libx264","-preset","veryfast","-crf","25","-pix_fmt","yuv420p","-af","loudnorm=I=-14:TP=-1.5","-ar","44100","-c:a","aac","-b:a","160k","-t",str(duration),"-movflags","+faststart",str(output)],stdin=subprocess.PIPE)
     try:
         for n in range(int(duration*FPS)):
-            proc.stdin.write(frame(n/FPS,duration,lines or [title],title,w,h,seed,bpm).tobytes())
+            t=n/FPS
+            image=frame(t,duration,lines or [title],title,w,h,seed,bpm)
+            zoom=1.0+0.009*(0.5+0.5*math.sin(t*max(60,min(int(bpm or 110),160))/60*math.pi*2))
+            zw,zh=int(w/zoom),int(h/zoom)
+            left=(w-zw)//2; top=(h-zh)//2
+            image=image.crop((left,top,left+zw,top+zh)).resize((w,h),Image.Resampling.BILINEAR)
+            proc.stdin.write(image.tobytes())
         proc.stdin.close(); code=proc.wait()
     except Exception:
         proc.kill(); raise
