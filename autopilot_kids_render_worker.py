@@ -5,12 +5,14 @@ from datetime import datetime, timezone
 import edge_tts
 from supabase import create_client
 from animasi import render_variants
+from wan22_cloud import render_wan22
 
 BUCKET=os.getenv("AUTOPILOT_VIDEO_BUCKET","autopilot-videos")
 VOICE=os.getenv("AUTOPILOT_TTS_VOICE","id-ID-GadisNeural")
 VOICE_RATE=os.getenv("AUTOPILOT_TTS_RATE","+8%")
 VOICE_PITCH=os.getenv("AUTOPILOT_TTS_PITCH","+3Hz")
 VIDEO_FORMAT=os.getenv("AUTOPILOT_VIDEO_FORMAT","both")
+VIDEO_PROVIDER=os.getenv("AUTOPILOT_VIDEO_PROVIDER","wan22").strip().lower()
 MIME=["audio/mpeg","video/mp4"]
 
 def ensure_bucket_mime_types(storage):
@@ -43,7 +45,12 @@ def main():
             work=Path(td); mp3=work/"kids-voice-preview.mp3"
             asyncio.run(edge_tts.Communicate(clean,VOICE,rate=VOICE_RATE,pitch=VOICE_PITCH).save(str(mp3)))
             audio=mp3.read_bytes()
-            variants=render_variants(audio,lines,title,work/"videos",seed=seed,formats=VIDEO_FORMAT,bpm=content.get("bpm",110))
+            if VIDEO_PROVIDER == "wan22":
+                variants=render_wan22(mp3,content,lines,work/"videos")
+            elif VIDEO_PROVIDER == "local":
+                variants=render_variants(audio,lines,title,work/"videos",seed=seed,formats=VIDEO_FORMAT,bpm=content.get("bpm",110))
+            else:
+                raise ValueError("AUTOPILOT_VIDEO_PROVIDER harus wan22 atau local.")
             ensure_bucket_mime_types(db.storage); base=f"jobs/{jid}"
             audio_path=f"{base}/kids-lyric-demo.mp3"
             db.storage.from_(BUCKET).upload(audio_path,audio,file_options={"content-type":"audio/mpeg","upsert":"true"})
@@ -61,7 +68,9 @@ def main():
               "voice_rate":VOICE_RATE,"voice_pitch":VOICE_PITCH,
               "voice_type":"cheerful Indonesian spoken TTS, not singing",
               "music_bpm_for_animation":content.get("bpm",110),
-              "visual_style":"original 2D cartoon with three recurring characters, changing colorful backgrounds, lyric cards and tempo-paced movement",
+              "video_provider":VIDEO_PROVIDER,
+              "visual_style":"Wan 2.2 cloud-generated animated scenes" if VIDEO_PROVIDER=="wan22" else "local 2D cartoon renderer",
+              "wan22_model":os.getenv("WAN22_ENDPOINT","fal-ai/wan/v2.2-a14b/text-to-video") if VIDEO_PROVIDER=="wan22" else None,
               "formats":list(uploaded.keys()),"approved_for_publishing":False,
               "rendered_at":datetime.now(timezone.utc).isoformat()}
         db.table("autopilot_jobs").update({"status":"needs_review","payload":{**payload,"render":meta},
