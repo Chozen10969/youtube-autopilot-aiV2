@@ -25,7 +25,9 @@ def character(d,cx,cy,scale,outfit,t,phase,kind,bpm):
     beat=max(60,min(int(bpm or 110),160))/60
     r=58*scale
     bob=abs(math.sin(t*beat*math.pi*2+phase))*12*scale
-    cy-=bob
+    # Gentle side-to-side dance sway and a small hop keep the cast lively.
+    cx += math.sin(t*beat*math.pi+phase)*9*scale
+    cy -= bob
     outline="#493B55"
     skin="#F6C49D"
     dark="#393447"
@@ -67,14 +69,21 @@ def character(d,cx,cy,scale,outfit,t,phase,kind,bpm):
             d.ellipse((cx+dx*r-r*.24,cy-r*.34,cx+dx*r+r*.24,cy+r*.18),fill=dark)
     elif kind==1:
         d.pieslice((cx-r*.94,cy-r*1.08,cx+r*.94,cy-r*.08),180,350,fill="#5B382B")
+    blink = (t + phase*.23) % 3.7 < .16
     for dx in (-.34,.34):
-        d.ellipse((cx+dx*r-r*.105,cy-r*.18,cx+dx*r+r*.105,cy+r*.12),fill="white")
-        d.ellipse((cx+dx*r-r*.045,cy-r*.10,cx+dx*r+r*.045,cy+r*.07),fill=dark)
+        ex=cx+dx*r
+        if blink:
+            d.line((ex-r*.12,cy-r*.015,ex+r*.12,cy-r*.015),fill=dark,width=max(2,int(3*scale)))
+        else:
+            d.ellipse((ex-r*.105,cy-r*.18,ex+r*.105,cy+r*.12),fill="white")
+            d.ellipse((ex-r*.045,cy-r*.10,ex+r*.045,cy+r*.07),fill=dark)
+            d.ellipse((ex-r*.018,cy-r*.075,ex+r*.005,cy-r*.045),fill="white")
+    mouth_open = math.sin(t*beat*math.pi*2+phase) > .05
     if kind==2:
         d.ellipse((cx-r*.10,cy+r*.12,cx+r*.10,cy+r*.27),fill="#E98E9E")
         d.line((cx-r*.10,cy+r*.26,cx-r*.28,cy+r*.36),fill=outline,width=max(1,int(2*scale)))
         d.line((cx+r*.10,cy+r*.26,cx+r*.28,cy+r*.36),fill=outline,width=max(1,int(2*scale)))
-    elif math.sin(t*beat*math.pi*2+phase)>.12:
+    elif mouth_open:
         d.ellipse((cx-r*.18,cy+r*.20,cx+r*.18,cy+r*.55),fill="#7B334A")
     else:
         d.arc((cx-r*.20,cy+r*.16,cx+r*.20,cy+r*.52),5,175,fill=outline,width=max(2,int(3*scale)))
@@ -92,7 +101,7 @@ def wrap_text(d,text,f,max_width):
     return out or [""]
 
 def frame(t,duration,lyrics,title,w,h,seed,bpm):
-    sky,ground,accent=THEMES[int(t//24)%len(THEMES)]
+    sky,ground,accent=THEMES[int(t//18)%len(THEMES)]
     img=Image.new("RGB",(w,h),sky); d=ImageDraw.Draw(img)
     scale=min(w/960,h/540); sun=int(42*scale)
     d.ellipse((w-sun*3,sun,w-sun,sun*3),fill=accent)
@@ -104,14 +113,21 @@ def frame(t,duration,lyrics,title,w,h,seed,bpm):
     d.ellipse((-w*.25,gy-h*.08,w*.65,h*1.12),fill=ground)
     d.ellipse((w*.35,gy-h*.02,w*1.25,h*1.12),fill=ground)
     nf=font(max(18,int(42*scale)))
-    for i,glyph in enumerate(("♪","♫","♪")):
-        x=int(w*(.18+.32*i)+math.sin(t*1.7+i)*18*scale)
-        y=int(h*(.24+.06*(i%2))+math.cos(t*1.4+i)*12*scale)
+    for i,glyph in enumerate(("♪","♫","♪","✦")):
+        x=int(w*(.14+.24*i)+math.sin(t*1.7+i)*18*scale)
+        y=int(h*(.22+.07*(i%2))+math.cos(t*1.4+i)*12*scale)
         d.text((x,y),glyph,font=nf,fill="white",stroke_width=1,stroke_fill="#7A5798")
+    # Small flowers and stars add visual detail without external image assets.
+    for i in range(5):
+        fx=int(w*(.08+.21*i)); fy=int(h*.83)
+        d.line((fx,fy,fx,fy-int(22*scale)),fill="#397D4B",width=max(2,int(3*scale)))
+        fr=max(3,int(5*scale))
+        d.ellipse((fx-fr,fy-int(27*scale)-fr,fx+fr,fy-int(27*scale)+fr),fill="#FFF2A8")
     if w>h: centers=[int(w*.32),int(w*.5),int(w*.68)]; cs=scale*.78; by=int(h*.49)
     else: centers=[int(w*.25),int(w*.5),int(w*.75)]; cs=scale*1.05; by=int(h*.45)
     for i,cx in enumerate(centers):
-        character(d,cx,by,cs,COLORS[(i+seed)%len(COLORS)],t,i*1.7,i,bpm)
+        drift=math.sin(t*max(60,min(int(bpm or 110),160))/60*math.pi+i*1.9)*w*.012
+        character(d,int(cx+drift),by,cs,COLORS[(i+seed)%len(COLORS)],t,i*1.7,i,bpm)
     intro=min(3,duration*.05)
     if t<intro: text=title
     else:
