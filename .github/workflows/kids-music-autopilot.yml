@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "full = buat job baru; render-test = uji mesin video tanpa memakai API AI"
+        description: "full = buat job baru; render-test = uji mesin video tanpa API AI"
         required: true
         default: full
         type: choice
@@ -28,7 +28,7 @@ jobs:
           python-version: "3.11"
           cache: "pip"
       - name: Validate Python syntax
-        run: python -m py_compile autopilot_kids_scheduler.py autopilot_kids_worker.py autopilot_kids_render_worker.py wan22_cloud.py animasi.py test_kids_render.py
+        run: python -m py_compile autopilot_kids_scheduler.py autopilot_kids_worker.py autopilot_kids_render_worker.py animasi.py test_kids_render.py
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
@@ -53,7 +53,7 @@ jobs:
           GEMINI_MODEL: gemini-3.5-flash-lite
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: python autopilot_kids_worker.py
-      - name: Render private review assets
+      - name: Render private review assets (free local 2D)
         if: github.event_name != 'workflow_dispatch' || inputs.mode == 'full'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -63,9 +63,5 @@ jobs:
           AUTOPILOT_TTS_RATE: "+8%"
           AUTOPILOT_TTS_PITCH: "+3Hz"
           AUTOPILOT_VIDEO_FORMAT: both
-          AUTOPILOT_VIDEO_PROVIDER: wan22
-          WAN22_RESOLUTION: 480p
-          WAN22_MAX_SCENES: "6"
-          WAN22_ENDPOINT: fal-ai/wan/v2.2-a14b/text-to-video
-          FAL_KEY: ${{ secrets.FAL_KEY }}
+          AUTOPILOT_VIDEO_PROVIDER: local
         run: python autopilot_kids_render_worker.py
