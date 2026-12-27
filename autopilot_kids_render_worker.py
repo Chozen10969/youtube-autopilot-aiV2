@@ -51,6 +51,7 @@ def main():
                 variants=render_variants(audio,lines,title,work/"videos",seed=seed,formats=VIDEO_FORMAT,bpm=content.get("bpm",110))
             else:
                 raise ValueError("AUTOPILOT_VIDEO_PROVIDER harus wan22 atau local.")
+            video_meta=variants.pop("_meta",{})
             ensure_bucket_mime_types(db.storage); base=f"jobs/{jid}"
             audio_path=f"{base}/kids-lyric-demo.mp3"
             db.storage.from_(BUCKET).upload(audio_path,audio,file_options={"content-type":"audio/mpeg","upsert":"true"})
@@ -70,7 +71,9 @@ def main():
               "music_bpm_for_animation":content.get("bpm",110),
               "video_provider":VIDEO_PROVIDER,
               "visual_style":"Wan 2.2 cloud-generated animated scenes" if VIDEO_PROVIDER=="wan22" else "local 2D cartoon renderer",
-              "wan22_model":os.getenv("WAN22_ENDPOINT","fal-ai/wan/v2.2-a14b/text-to-video") if VIDEO_PROVIDER=="wan22" else None,
+              "wan22_model":video_meta.get("model") if VIDEO_PROVIDER=="wan22" else None,
+              "wan22_resolution":video_meta.get("resolution") if VIDEO_PROVIDER=="wan22" else None,
+              "wan22_scene_count":video_meta.get("scene_count") if VIDEO_PROVIDER=="wan22" else None,
               "formats":list(uploaded.keys()),"approved_for_publishing":False,
               "rendered_at":datetime.now(timezone.utc).isoformat()}
         db.table("autopilot_jobs").update({"status":"needs_review","payload":{**payload,"render":meta},
