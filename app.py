@@ -1,56 +1,36 @@
 import os
 import json
-import re
-from animasi import render, render_mp3
-import math
 import hmac
 import hashlib
 import secrets
-import random
 import tempfile
-import zipfile
 import subprocess
-import time
-import requests
+import asyncio
+import textwrap
+from pathlib import Path
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
 import streamlit as st
-from PIL import Image, ImageDraw, ImageFont
-import imageio.v2 as imageio
+import edge_tts
 import imageio_ffmpeg
-import numpy as np
-
+from PIL import Image, ImageDraw, ImageFont
 from google_auth_oauthlib.flow import Flow
 from google.oauth2.credentials import Credentials
 from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 from youtube_token_store import save_refresh_token
+from multi_ai_router import generate_json
 
-
-# ============================================================
-# KONFIGURASI DASAR
-# ============================================================
-st.set_page_config(
-    page_title="Musik Anak | Studio Lagu dan Animasi",
-    page_icon="🎬",
-    layout="wide"
-)
-
-st.title("🎵 Musik Anak Ceria")
-st.caption("Studio produksi lagu anak Bahasa Indonesia · lirik orisinal, vokal AI, musik pengiring, dan video animasi 2D.")
+st.set_page_config(page_title="Minecraft AutoPilot Studio", page_icon="⛏️", layout="wide")
+st.title("⛏️ Minecraft AutoPilot Studio")
+st.caption("Studio cerita Minecraft: AI storyboard, gameplay, narasi Indonesia, subtitle, MP4, dan publikasi YouTube.")
 
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
-REDIRECT_URI_EXPECTED = (
-    "https://youtube-autopilot-aiv2-bohwtccwgfdksftfcjvwfz.streamlit.app/"
-)
-
-# Aktifkan HTTPS wajib untuk aplikasi Streamlit Cloud.
+REDIRECT_URI_EXPECTED = "https://youtube-autopilot-aiv2-bohwtccwgfdksftfcjvwfz.streamlit.app/"
 os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "0"
 
-
-# ============================================================
 # FUNGSI OAUTH
 # State dibuat bertanda tangan supaya callback tidak bergantung
 # pada st.session_state yang bisa berubah saat kembali dari Google.
@@ -213,15 +193,10 @@ def get_youtube_service():
 # ============================================================
 
 # ============================================================
-# GENERATOR MUSIK ANAK
+
 # ============================================================
-import asyncio
-import wave
-import struct
-import edge_tts
-
-from multi_ai_router import generate_json
-
+# GENERATOR CERITA MINECRAFT
+# ============================================================
 def get_ai_config():
     cfg = st.secrets.get("ai", {})
     providers = {
@@ -239,255 +214,328 @@ def get_ai_config():
     return result
 
 TOPICS = [
-    "Belajar angka 1 sampai 10", "Mengenal warna", "Alfabet dan huruf",
-    "Hewan di kebun binatang", "Rajin sikat gigi", "Cuci tangan",
-    "Sayang ibu dan ayah", "Bermain bersama teman", "Bangun pagi",
-    "Buah dan sayuran", "Alam dan lingkungan", "Kendaraan"
+    "Petualangan hari pertama di dunia Minecraft",
+    "Mencari kayu dan membuat rumah pertama",
+    "Bertahan hidup saat malam pertama",
+    "Menjelajahi gua dan mencari besi",
+    "Mencari desa dan bertemu villager",
+    "Membangun markas rahasia",
+    "Petualangan di Nether",
+    "Mencari harta karun dan menjelajahi lautan",
+    "Melawan monster dan menyelamatkan desa",
+    "Tantangan 100 hari survival"
 ]
-VISUAL_STYLES = [
-    "Animasi 2D pastel cerah dengan karakter hewan lucu",
-    "Kartun 2D edukatif dengan bentuk sederhana dan warna ceria",
-    "Dunia fantasi 2D dengan awan, pelangi, bintang, dan karakter orisinal",
-    "Animasi 2D taman bermain dengan karakter anak dan hewan orisinal"
+STYLES = [
+    "Minecraft survival gameplay sinematik, aksi cepat dan lucu",
+    "Petualangan survival yang menegangkan tetapi ramah keluarga",
+    "Minecraft cinematic dengan eksplorasi, build, dan kejutan",
+    "Komedi Minecraft dengan kejadian tak terduga"
 ]
 
-if "projects" not in st.session_state:
-    st.session_state.projects = []
+if "mc_projects" not in st.session_state:
+    st.session_state.mc_projects = []
 
-def make_song_project(topic, channel, style, duration, age):
+def make_minecraft_project(topic, channel, style, duration, tone):
     cfg = get_ai_config()
-    env_names = {"claude":"CLAUDE_API_KEY","gemini":"GEMINI_API_KEY","openrouter":"OPENROUTER_API_KEY"}
-    model_names = {"claude":"CLAUDE_MODEL","gemini":"GEMINI_MODEL","openrouter":"OPENROUTER_MODEL"}
+    env_names = {"claude":"CLAUDE_API_KEY", "gemini":"GEMINI_API_KEY", "openrouter":"OPENROUTER_API_KEY"}
+    model_names = {"claude":"CLAUDE_MODEL", "gemini":"GEMINI_MODEL", "openrouter":"OPENROUTER_MODEL"}
     for provider in env_names:
         key = cfg[f"{provider}_api_key"]
-        if key: os.environ[env_names[provider]] = key
-        else: os.environ.pop(env_names[provider], None)
+        if key:
+            os.environ[env_names[provider]] = key
+        else:
+            os.environ.pop(env_names[provider], None)
         os.environ[model_names[provider]] = cfg[f"{provider}_model"]
 
+    scene_count = max(2, min(8, round(duration / 10)))
     prompt = f"""
-Buat satu paket produksi LAGU ANAK ORISINAL dalam Bahasa Indonesia.
+Buat paket produksi video YouTube Minecraft berbahasa Indonesia.
 Topik: {topic}
 Channel: {channel}
-Gaya visual: {style}
+Gaya: {style}
 Durasi target: {duration} detik
-Target usia: {age}
-
-Lagu harus ceria, mudah diingat, aman, edukatif, menggunakan kosakata sederhana,
-memiliki bait dan chorus/reff berulang, rima alami, serta pesan positif.
-Jangan meniru melodi, lirik, karakter, atau karya yang sudah ada.
-Lirik harus bisa dibacakan/diucapkan dengan jelas oleh suara AI.
-Buat 4-8 adegan visual animasi 2D yang menggambarkan isi lagu.
-Kembalikan SATU objek JSON saja:
+Nada cerita: {tone}
+Buat cerita yang menarik sejak 2 detik pertama, punya tujuan, konflik/kejutan,
+aksi Minecraft yang masuk akal, dan akhir yang membuat penonton ingin lanjut.
+Jangan mengklaim footage yang tidak ada. Jangan menyalin cerita kreator lain.
+Buat tepat {scene_count} adegan, sekitar 10 detik per adegan.
+Setiap adegan harus menjelaskan visual gameplay yang perlu direkam dan narasi
+voice-over singkat yang nyaman didengar. Narasi harus berbahasa Indonesia.
+Kembalikan satu JSON saja:
 {{
- "title":"judul lagu",
- "description":"deskripsi YouTube",
- "tags":"#MusikAnak #LaguAnak",
- "script":"teks lirik lengkap untuk vokal AI",
- "lyric":"lirik lengkap dengan penanda [Bait 1], [Reff], [Bait 2]",
+ "title":"judul menarik maksimal 100 karakter",
+ "description":"deskripsi YouTube beserta ajakan komentar",
+ "tags":"#Minecraft #MinecraftIndonesia #Shorts",
+ "hook":"kalimat pembuka yang kuat",
  "storyboard":[
-   {{"visual":"deskripsi adegan animasi orisinal dan gerakannya","narasi":"baris lirik yang tampil pada adegan ini","durasi_detik":10}}
+  {{"visual":"aksi gameplay Minecraft yang terlihat di layar","narasi":"voice-over Indonesia","durasi_detik":10}}
  ]
 }}
-Tidak boleh ada markdown atau teks di luar JSON.
+Jangan keluarkan markdown atau teks di luar JSON.
 """
     data, provider, errors = generate_json(
         prompt, task="creative",
-        required_keys=("title","script","lyric","storyboard"), timeout=90
+        required_keys=("title", "description", "storyboard"), timeout=90
     )
-    title = str(data.get("title","")).strip()
-    lyric = str(data.get("lyric","") or data.get("script","")).strip()
-    if not title or not lyric:
-        raise ValueError("AI tidak menghasilkan judul atau lirik lagu.")
+    title = str(data.get("title", "")).strip()
+    raw_scenes = data.get("storyboard") or []
     scenes = []
-    for i, item in enumerate(data.get("storyboard", [])[:12]):
+    for i, item in enumerate(raw_scenes[:scene_count]):
         if isinstance(item, dict):
-            scenes.append({
-                "adegan": i+1,
-                "visual": str(item.get("visual","Animasi 2D ceria dengan karakter hewan orisinal")),
-                "narasi": str(item.get("narasi","")),
-                "durasi_detik": max(3,int(item.get("durasi_detik",10)))
-            })
-    if not scenes:
-        chunks = [x.strip() for x in lyric.splitlines() if x.strip()]
-        scenes = [{"adegan":i+1,"visual":f"{style}; gerakan lembut sesuai lirik","narasi":line,"durasi_detik":max(3,duration//max(1,len(chunks)))} for i,line in enumerate(chunks[:8])]
+            narration = str(item.get("narasi", "")).strip()
+            visual = str(item.get("visual", "")).strip()
+            if narration and visual:
+                scenes.append({
+                    "adegan": i + 1,
+                    "visual": visual,
+                    "narasi": narration,
+                    "durasi_detik": max(5, min(20, int(item.get("durasi_detik", 10))))
+                })
+    if not title or not scenes:
+        raise ValueError("AI tidak menghasilkan judul atau storyboard yang lengkap.")
     return {
-        "title":title[:100],
-        "description":str(data.get("description",title)),
-        "tags":str(data.get("tags","#MusikAnak #LaguAnak #LaguAnakIndonesia")),
-        "topic":topic,"duration":duration,"age":age,"style":style,
-        "script":str(data.get("script",lyric)),"lyric":lyric,
-        "storyboard":scenes,"status":"Menunggu persetujuan",
-        "approved":False,"created":date.today().isoformat(),
-        "ai_provider":provider,"ai_fallback_errors":errors
+        "title": title[:100],
+        "description": str(data.get("description", "")),
+        "tags": str(data.get("tags", "#Minecraft #MinecraftIndonesia #Shorts")),
+        "hook": str(data.get("hook", "")),
+        "topic": topic,
+        "duration": duration,
+        "style": style,
+        "tone": tone,
+        "storyboard": scenes,
+        "status": "Menunggu persetujuan",
+        "approved": False,
+        "created": date.today().isoformat(),
+        "ai_provider": provider,
+        "ai_fallback_errors": errors
     }
 
-async def _save_indonesian_voice(text, path):
-    voice = edge_tts.Communicate(text, "id-ID-GadisNeural", rate="+0%", pitch="+2Hz")
-    await voice.save(path)
+def get_font(size, bold=False):
+    candidates = (
+        ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+         "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf"]
+        if bold else
+        ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+         "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf"]
+    )
+    for candidate in candidates:
+        if Path(candidate).exists():
+            return ImageFont.truetype(candidate, size)
+    return ImageFont.load_default()
 
-def create_simple_melody(path, duration, bpm=108):
-    """Membuat iringan instrumental sintetis sederhana tanpa mengambil audio berhak cipta."""
-    sample_rate = 22050
-    total = int(sample_rate * duration)
-    scale = [261.63,293.66,329.63,392.00,440.00,392.00,329.63,293.66]
-    beat = 60.0 / bpm
-    audio = np.zeros(total, dtype=np.float32)
-    for i in range(int(duration / beat) + 1):
-        start = int(i * beat * sample_rate)
-        end = min(total, int((i+1) * beat * sample_rate))
-        if end <= start: continue
-        t = np.arange(end-start, dtype=np.float32) / sample_rate
-        freq = scale[i % len(scale)]
-        envelope = np.minimum(1.0, t*12) * np.maximum(0.0, 1.0-t/beat)
-        tone = (np.sin(2*np.pi*freq*t) + 0.35*np.sin(2*np.pi*freq*2*t)) * envelope
-        audio[start:end] += tone.astype(np.float32) * 0.16
-    audio = np.clip(audio, -0.9, 0.9)
-    with wave.open(path, "wb") as wav:
-        wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(sample_rate)
-        wav.writeframes((audio * 32767).astype("<i2").tobytes())
+def make_caption_png(text, path, width=720, height=1280):
+    image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    font = get_font(34, True)
+    lines = textwrap.wrap(text, width=31)[:3]
+    y = height - 245
+    for line in lines:
+        box = draw.textbbox((0, 0), line, font=font, stroke_width=2)
+        x = (width - (box[2] - box[0])) // 2
+        draw.text((x, y), line, font=font, fill="white",
+                  stroke_width=3, stroke_fill=(0, 0, 0, 255))
+        y += 48
+    image.save(path)
 
-def render_song(project, channel):
-    temp_paths = []
-    try:
-        duration = max(12, min(int(project["duration"]), 120))
-        voice_file = tempfile.NamedTemporaryFile(delete=False,suffix=".mp3"); voice_file.close()
-        music_file = tempfile.NamedTemporaryFile(delete=False,suffix=".wav"); music_file.close()
-        mix_file = tempfile.NamedTemporaryFile(delete=False,suffix=".wav"); mix_file.close()
-        final_file = tempfile.NamedTemporaryFile(delete=False,suffix=".mp4"); final_file.close()
-        temp_paths = [voice_file.name,music_file.name,mix_file.name,final_file.name]
+async def make_voice(text, path, voice="id-ID-ArdiNeural"):
+    await edge_tts.Communicate(
+        text=text, voice=voice, rate="+8%", pitch="+8Hz"
+    ).save(str(path))
 
-        voice_text = project.get("lyric") or project.get("script") or ""
-        # Hilangkan label bagian lirik agar TTS tidak membacakannya.
-        voice_text = "\n".join(
-            line for line in voice_text.splitlines()
-            if not (line.strip().startswith("[") and line.strip().endswith("]"))
-        ).strip()
-        if not voice_text:
-            raise ValueError("Lirik kosong setelah label bagian dihapus.")
-        asyncio.run(_save_indonesian_voice(voice_text, voice_file.name))
-        create_simple_melody(music_file.name, duration)
+def run_ffmpeg(args):
+    exe = imageio_ffmpeg.get_ffmpeg_exe()
+    subprocess.run([exe, "-y", *args], check=True, capture_output=True, text=True)
 
-        lines = [x.strip() for x in voice_text.splitlines() if x.strip()]
-        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
-        # Panjang video mengikuti vokal agar lirik lebih pas.
-        cmd = [ffmpeg,"-y","-i",voice_file.name,"-i",music_file.name,
-               "-filter_complex","[1:a]volume=0.24[m];[0:a][m]amix=inputs=2:duration=first[a]",
-               "-map","[a]",mix_file.name]
-        subprocess.run(cmd,check=True,capture_output=True,text=True)
-        render(mix_file.name, final_file.name, lines or [project["title"]], project["title"], intro=0)
-        with open(final_file.name,"rb") as f: return f.read()
-    finally:
-        for path in temp_paths:
-            if os.path.exists(path): os.remove(path)
+def render_minecraft_video(project, gameplay_bytes, music_bytes=None, voice="id-ID-ArdiNeural"):
+    if not gameplay_bytes:
+        raise ValueError("Unggah rekaman gameplay Minecraft terlebih dahulu.")
+    with tempfile.TemporaryDirectory(prefix="minecraft-autopilot-") as tmp:
+        work = Path(tmp)
+        gameplay = work / "gameplay.mp4"
+        gameplay.write_bytes(gameplay_bytes)
+        music = None
+        if music_bytes:
+            music = work / "music.mp3"
+            music.write_bytes(music_bytes)
+
+        segments = []
+        scenes = project["storyboard"]
+        for index, scene in enumerate(scenes, start=1):
+            narration = scene["narasi"].strip()
+            if not narration:
+                continue
+            voice_path = work / f"voice_{index:02d}.mp3"
+            caption_path = work / f"caption_{index:02d}.png"
+            output_path = work / f"segment_{index:02d}.mp4"
+            asyncio.run(make_voice(narration, voice_path, voice))
+            make_caption_png(narration, caption_path)
+
+            if music:
+                args = [
+                    "-stream_loop", "-1", "-i", str(gameplay),
+                    "-i", str(voice_path),
+                    "-stream_loop", "-1", "-i", str(music),
+                    "-loop", "1", "-i", str(caption_path),
+                    "-filter_complex",
+                    "[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=24,setsar=1[base];"
+                    "[base][3:v]overlay=0:0[v];"
+                    "[1:a]volume=1.0[voice];[2:a]volume=0.16[music];"
+                    "[voice][music]amix=inputs=2:duration=first:dropout_transition=2[a]",
+                    "-map", "[v]", "-map", "[a]",
+                    "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart",
+                    str(output_path)
+                ]
+            else:
+                args = [
+                    "-stream_loop", "-1", "-i", str(gameplay),
+                    "-i", str(voice_path),
+                    "-loop", "1", "-i", str(caption_path),
+                    "-filter_complex",
+                    "[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=24,setsar=1[base];"
+                    "[base][2:v]overlay=0:0[v]",
+                    "-map", "[v]", "-map", "1:a",
+                    "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart",
+                    str(output_path)
+                ]
+            run_ffmpeg(args)
+            segments.append(output_path)
+
+        if not segments:
+            raise ValueError("Tidak ada adegan dengan narasi untuk dirender.")
+        concat_file = work / "concat.txt"
+        concat_file.write_text(
+            "".join(f"file '{p.as_posix()}'\n" for p in segments),
+            encoding="utf-8"
+        )
+        final_path = work / "minecraft-autopilot.mp4"
+        run_ffmpeg([
+            "-f", "concat", "-safe", "0", "-i", str(concat_file),
+            "-c", "copy", "-movflags", "+faststart", str(final_path)
+        ])
+        return final_path.read_bytes()
 
 # ============================================================
-# ANTARMUKA MUSIK ANAK
+# ANTARMUKA MINECRAFT
 # ============================================================
 with st.sidebar:
     st.subheader("Navigasi")
-    st.page_link("app.py", label="Musik Anak", icon="🎵")
-    st.button("✂️ Buka Vyro Clipper", key="open_vyro_clipper", use_container_width=True, on_click=lambda: st.switch_page("pages/2_✂️_Vyro_Clipper.py"))
+    st.page_link("app.py", label="Minecraft Studio", icon="⛏️")
+    st.button("✂️ Buka Vyro Clipper", key="open_vyro_clipper",
+              use_container_width=True,
+              on_click=lambda: st.switch_page("pages/2_✂️_Vyro_Clipper.py"))
     st.divider()
-    st.header("Pengaturan lagu")
-    channel = st.text_input("Nama channel", "Musik Anak Ceria")
-    style = st.selectbox("Gaya animasi", VISUAL_STYLES)
-    age = st.selectbox("Target usia", ["Balita (2–4 tahun)","Anak-anak (5–8 tahun)","Anak-anak (9–12 tahun)"])
-    st.caption("Lagu dan karakter dibuat orisinal. Periksa hasil sebelum dipublikasikan.")
+    st.header("Pengaturan video")
+    channel = st.text_input("Nama channel", "Minecraft Indonesia")
+    style = st.selectbox("Gaya video", STYLES)
+    tone = st.selectbox("Gaya narasi", ["Seru dan energik", "Lucu dan santai", "Misterius dan menegangkan", "Petualangan epik"])
+    voice = st.selectbox("Suara narator", ["id-ID-ArdiNeural", "id-ID-GadisNeural"])
+    st.caption("Gunakan rekaman gameplay milik sendiri atau yang Anda punya izin untuk digunakan.")
 
-tab1, tab2, tab3, tab4 = st.tabs(["🎼 Buat Lagu","📋 Lirik & Persetujuan","🎬 Render Musik + Animasi","📘 Panduan"])
+tab1, tab2, tab3, tab4 = st.tabs([
+    "🧠 Buat Cerita", "📝 Cerita & Persetujuan", "🎬 Render Video", "📘 Panduan"
+])
 
 with tab1:
-    st.subheader("Buat lagu anak dengan AI")
-    topic = st.selectbox("Tema lagu", TOPICS)
-    duration = st.select_slider("Durasi lagu", options=[30,45,60,90,120], value=60, format_func=lambda x:f"{x} detik")
-    if st.button("✨ Buat lirik dan konsep lagu",type="primary",use_container_width=True):
+    st.subheader("Buat cerita Minecraft dengan AI")
+    topic = st.selectbox("Tema petualangan", TOPICS)
+    duration = st.select_slider("Durasi video", options=[20, 30, 40, 50, 60], value=30,
+                                format_func=lambda x: f"{x} detik")
+    if st.button("✨ Buat cerita dan storyboard", type="primary", use_container_width=True):
         try:
-            with st.spinner("AI sedang menulis lagu anak dan storyboard..."):
-                project = make_song_project(topic,channel,style,duration,age)
-            st.session_state.projects.insert(0,project)
-            st.success(f"Lagu berhasil dibuat menggunakan {project.get('ai_provider','AI')}.")
+            with st.spinner("AI sedang menyusun petualangan Minecraft..."):
+                project = make_minecraft_project(topic, channel, style, duration, tone)
+            st.session_state.mc_projects.insert(0, project)
+            st.success(f"Cerita dibuat menggunakan {project.get('ai_provider', 'AI')}.")
             st.rerun()
         except Exception as exc:
-            st.error("Pembuatan lagu gagal: "+str(exc))
+            st.error("Pembuatan cerita gagal: " + str(exc))
 
 with tab2:
-    st.subheader("Periksa lirik sebelum render")
-    if not st.session_state.projects:
-        st.info("Belum ada lagu. Buat lagu terlebih dahulu.")
+    st.subheader("Edit dan setujui cerita")
+    if not st.session_state.mc_projects:
+        st.info("Belum ada cerita. Buat cerita terlebih dahulu.")
     else:
-        for idx, project in enumerate(st.session_state.projects):
-            with st.expander(f"{project['title']} · {project['status']}",expanded=(idx==0)):
-                st.write("Tema:",project["topic"],"· Durasi:",project["duration"],"detik")
-                edited_title = st.text_input("Judul lagu",project["title"],key=f"song_title_{idx}")
-                edited_lyric = st.text_area("Lirik lagu",project["lyric"],height=260,key=f"song_lyric_{idx}")
-                edited_description = st.text_area("Deskripsi YouTube",project["description"],height=90,key=f"song_desc_{idx}")
-                st.write("Storyboard animasi")
-                for scene in project["storyboard"]:
-                    st.markdown(f"**Adegan {scene['adegan']}** — {scene['visual']}")
-                    if scene["narasi"]: st.caption(scene["narasi"])
-                if st.button("Setujui lagu ini",key=f"approve_song_{idx}",type="primary"):
-                    project["title"]=edited_title.strip() or project["title"]
-                    project["lyric"]=edited_lyric
-                    project["script"]=edited_lyric
-                    project["description"]=edited_description
-                    if not edited_lyric.strip():
-                        st.error("Lirik tidak boleh kosong.")
+        for idx, project in enumerate(st.session_state.mc_projects):
+            with st.expander(f"{project['title']} · {project['status']}", expanded=(idx == 0)):
+                st.write("Tema:", project["topic"], "· Durasi target:", project["duration"], "detik")
+                title = st.text_input("Judul video", project["title"], key=f"mc_title_{idx}")
+                description = st.text_area("Deskripsi YouTube", project["description"], height=110, key=f"mc_desc_{idx}")
+                hook = st.text_input("Hook pembuka", project.get("hook", ""), key=f"mc_hook_{idx}")
+                st.markdown("**Storyboard dan narasi**")
+                for scene_index, scene in enumerate(project["storyboard"]):
+                    st.markdown(f"**Adegan {scene['adegan']} — {scene['durasi_detik']} detik**")
+                    st.text_area("Visual gameplay", scene["visual"], key=f"mc_visual_{idx}_{scene_index}", height=70)
+                    st.text_area("Narasi", scene["narasi"], key=f"mc_narration_{idx}_{scene_index}", height=75)
+                if st.button("Setujui cerita", key=f"mc_approve_{idx}", type="primary"):
+                    project["title"] = title.strip() or project["title"]
+                    project["description"] = description
+                    project["hook"] = hook
+                    for scene_index, scene in enumerate(project["storyboard"]):
+                        scene["visual"] = st.session_state.get(f"mc_visual_{idx}_{scene_index}", scene["visual"])
+                        scene["narasi"] = st.session_state.get(f"mc_narration_{idx}_{scene_index}", scene["narasi"])
+                    if not all(s["narasi"].strip() and s["visual"].strip() for s in project["storyboard"]):
+                        st.error("Visual dan narasi setiap adegan wajib diisi.")
                         st.stop()
-                    project["approved"]=True
-                    project["status"]="Disetujui"
-                    st.success("Lagu disetujui.")
+                    project["approved"] = True
+                    project["status"] = "Disetujui"
+                    st.success("Cerita disetujui.")
                     st.rerun()
 
 with tab3:
-    st.subheader("Render vokal AI, musik pengiring, dan animasi")
-    if not st.session_state.projects:
-        st.info("Belum ada lagu untuk dirender.")
+    st.subheader("Render gameplay menjadi video Minecraft")
+    if not st.session_state.mc_projects:
+        st.info("Buat cerita terlebih dahulu.")
     else:
-        options = [f"{i+1}. {p['title']} — {p['status']}" for i,p in enumerate(st.session_state.projects)]
-        selected = st.selectbox("Pilih lagu",range(len(options)),format_func=lambda i:options[i])
-        project = st.session_state.projects[selected]
+        choices = [f"{i+1}. {p['title']} — {p['status']}" for i, p in enumerate(st.session_state.mc_projects)]
+        selected = st.selectbox("Pilih cerita", range(len(choices)), format_func=lambda i: choices[i])
+        project = st.session_state.mc_projects[selected]
         if not project["approved"]:
-            st.warning("Setujui lirik terlebih dahulu pada tab Lirik & Persetujuan.")
+            st.warning("Setujui cerita terlebih dahulu pada tab Cerita & Persetujuan.")
         else:
-            st.caption("Lirik untuk disalin ke aplikasi pembuat lagu:")
-            st.code(project["lyric"], language=None)
-            mp3 = st.file_uploader(
-                "Unggah lagu MP3 (maksimal 4 menit)", type=["mp3"],
-                key=f"mp3_{selected}_{project['title']}")
-            if mp3:
-                st.audio(mp3)
-                st.info("Video memakai lagu Anda dan animasi tiga karakter kartun.")
-            else:
-                st.info("Tanpa MP3, video memakai suara AI yang membacakan lirik (bukan bernyanyi).")
-            if st.button("🎬 Buat video lagu anak",type="primary",use_container_width=True):
-                try:
-                    with st.spinner("Membuat video 1280×720, bisa beberapa menit..."):
-                        if mp3:
-                            lines = [x.strip() for x in project["lyric"].splitlines()
-                                     if x.strip() and not x.strip().startswith("[")]
-                            video_bytes = render_mp3(mp3.getvalue(), lines, project["title"])
-                        else:
-                            video_bytes = render_song(project,channel)
-                    st.video(video_bytes)
-                    st.download_button("⬇️ Unduh video MP4",video_bytes,file_name="musik-anak-ceria.mp4",mime="video/mp4",use_container_width=True)
-                    st.success("Video selesai. Periksa audio dan visual sebelum upload.")
-                except Exception as exc:
-                    st.error("Render musik anak gagal: "+str(exc))
+            st.caption("Unggah rekaman gameplay Minecraft. Satu rekaman dapat dipakai untuk seluruh adegan.")
+            gameplay = st.file_uploader("Rekaman gameplay MP4", type=["mp4", "mov", "mkv"], key=f"mc_gameplay_{selected}")
+            music = st.file_uploader("Musik latar MP3 (opsional)", type=["mp3"], key=f"mc_music_{selected}")
+            if gameplay:
+                st.video(gameplay)
+            if st.button("🎬 Render video Minecraft", type="primary", use_container_width=True):
+                if not gameplay:
+                    st.warning("Unggah rekaman gameplay terlebih dahulu.")
+                else:
+                    try:
+                        with st.spinner("Membuat narasi, subtitle, dan MP4 vertikal..."):
+                            video_bytes = render_minecraft_video(
+                                project, gameplay.getvalue(),
+                                music.getvalue() if music else None, voice
+                            )
+                        st.video(video_bytes)
+                        st.download_button(
+                            "⬇️ Unduh video MP4", video_bytes,
+                            file_name="minecraft-autopilot.mp4",
+                            mime="video/mp4", use_container_width=True
+                        )
+                        st.success("Video selesai. Tonton dan periksa sebelum upload.")
+                    except Exception as exc:
+                        st.error("Render Minecraft gagal: " + str(exc))
 
 with tab4:
-    st.subheader("Panduan produksi")
+    st.subheader("Panduan produksi Minecraft")
     st.markdown("""
-1. Pilih tema dan buat lagu menggunakan AI.
-2. Periksa serta edit lirik, judul, dan deskripsi.
-3. Setujui lagu sebelum render.
-4. Render menghasilkan MP4 landscape 1280×720 pada 24 fps, dengan vokal AI wanita Indonesia, iringan instrumental sintetis sederhana, dan dekorasi animasi 2D bergerak.
-5. Unduh MP4, lalu unggah melalui bagian YouTube di bawah.
+1. Pilih tema petualangan dan buat cerita dengan AI.
+2. Periksa judul, deskripsi, hook, visual, serta narasi setiap adegan.
+3. Setujui cerita setelah semua adegan benar.
+4. Rekam gameplay Minecraft di Android atau PC, lalu unggah file MP4 di tab Render Video.
+5. Opsional: unggah musik latar yang Anda punya hak untuk gunakan.
+6. Render membuat video vertikal 9:16, narasi Indonesia, subtitle, dan audio gabungan.
+7. Unduh MP4 atau lanjutkan ke bagian Upload YouTube.
 
-**Catatan kemampuan:** suara AI saat ini membacakan lirik, bukan menyanyikan melodi secara natural. Musik pengiring adalah melodi sintetis sederhana, bukan rekaman instrumen profesional. Karakter animasi penuh frame-by-frame belum tersedia.
+**Catatan:** renderer menggunakan rekaman gameplay yang Anda unggah. Ia tidak memainkan Minecraft atau merekam gameplay secara otomatis. Jika rekaman terlalu pendek, bagian videonya dapat berulang. Durasi akhir mengikuti panjang narasi TTS tiap adegan.
 """)
 
+st.divider()
 
-# ============================================================
+
 # KONEKSI OAUTH DAN UPLOAD YOUTUBE
 # ============================================================
 st.divider()
