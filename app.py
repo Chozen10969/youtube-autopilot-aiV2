@@ -259,8 +259,7 @@ Buat cerita yang menarik sejak 2 detik pertama, punya tujuan, konflik/kejutan,
 aksi Minecraft yang masuk akal, dan akhir yang membuat penonton ingin lanjut.
 Jangan mengklaim footage yang tidak ada. Jangan menyalin cerita kreator lain.
 Buat tepat {scene_count} adegan, sekitar 10 detik per adegan.
-Setiap adegan harus menjelaskan visual gameplay yang perlu direkam dan narasi
-voice-over singkat yang nyaman didengar. Narasi harus berbahasa Indonesia.
+Setiap adegan harus menjelaskan ilustrasi dunia Minecraft bergaya voxel yang dapat dibuat otomatis tanpa gameplay asli, serta narasi voice-over singkat yang nyaman didengar. Narasi harus berbahasa Indonesia.
 Kembalikan satu JSON saja:
 {{
  "title":"judul menarik maksimal 100 karakter",
@@ -268,7 +267,7 @@ Kembalikan satu JSON saja:
  "tags":"#Minecraft #MinecraftIndonesia #Shorts",
  "hook":"kalimat pembuka yang kuat",
  "storyboard":[
-  {{"visual":"aksi gameplay Minecraft yang terlihat di layar","narasi":"voice-over Indonesia","durasi_detik":10}}
+  {{"visual":"deskripsi ilustrasi Minecraft voxel yang akan dibuat otomatis","narasi":"voice-over Indonesia","durasi_detik":10}}
  ]
 }}
 Jangan keluarkan markdown atau teks di luar JSON.
@@ -346,40 +345,131 @@ def run_ffmpeg(args):
     exe = imageio_ffmpeg.get_ffmpeg_exe()
     subprocess.run([exe, "-y", *args], check=True, capture_output=True, text=True)
 
-def render_minecraft_video(project, gameplay_bytes, music_bytes=None, voice="id-ID-ArdiNeural"):
-    if not gameplay_bytes:
-        raise ValueError("Unggah rekaman gameplay Minecraft terlebih dahulu.")
+def make_block_scene(scene, index, path, tone="Seru dan energik"):
+    """Create an original Minecraft-inspired voxel illustration with Pillow; no gameplay upload or paid image API."""
+    width, height = 720, 1280
+    visual = str(scene.get("visual", "")).lower()
+    topic = str(scene.get("narasi", "")).lower() + " " + visual
+    if any(word in topic for word in ("nether", "lava", "neraka", "iblis")):
+        sky, far, ground, accent = (54, 22, 42), (104, 39, 48), (75, 35, 31), (245, 105, 35)
+    elif any(word in topic for word in ("gua", "cave", "besi", "diamond", "tambang")):
+        sky, far, ground, accent = (24, 31, 48), (48, 57, 72), (39, 43, 53), (85, 190, 220)
+    elif any(word in topic for word in ("laut", "ocean", "kapal", "air", "ikan")):
+        sky, far, ground, accent = (90, 177, 220), (55, 128, 174), (35, 95, 135), (245, 205, 85)
+    elif any(word in topic for word in ("malam", "monster", "zombie", "creeper", "seram")):
+        sky, far, ground, accent = (20, 27, 58), (40, 53, 86), (38, 65, 49), (120, 210, 110)
+    else:
+        sky, far, ground, accent = (105, 190, 245), (85, 155, 95), (78, 133, 65), (245, 205, 90)
+
+    img = Image.new("RGB", (width, height), sky)
+    d = ImageDraw.Draw(img)
+    # Blocky sky, clouds and sun/moon
+    d.rectangle((0, 0, width, 780), fill=sky)
+    d.rectangle((500, 125, 610, 235), fill=accent)
+    for x, y in [(70, 170), (390, 260), (555, 350)]:
+        d.rectangle((x, y, x+125, y+34), fill=(235, 245, 250))
+        d.rectangle((x+28, y-22, x+95, y+45), fill=(235, 245, 250))
+    # Layered voxel hills
+    d.rectangle((0, 690, width, 930), fill=far)
+    for x, top in [(-40, 650), (130, 585), (330, 660), (510, 570), (650, 635)]:
+        d.rectangle((x, top, x+220, 1000), fill=far)
+        d.rectangle((x, top, x+220, top+45), fill=ground)
+    d.rectangle((0, 850, width, height), fill=ground)
+    # Blocky grass and dirt tiles
+    for x in range(0, width, 90):
+        d.rectangle((x, 850 + (x//90 % 2)*22, x+88, 900 + (x//90 % 2)*22), fill=(95, 166, 73))
+        d.rectangle((x, 900 + (x//90 % 2)*22, x+88, 1040), fill=(112, 77, 48))
+    # A simple block-built tree / village structure
+    if any(word in topic for word in ("desa", "villager", "rumah", "rumah pertama", "membangun", "markas")):
+        for tx in (85, 560):
+            d.rectangle((tx+45, 620, tx+95, 910), fill=(105, 72, 43))
+            d.rectangle((tx, 535, tx+145, 680), fill=(47, 126, 60))
+            d.rectangle((tx+25, 485, tx+120, 620), fill=(58, 145, 67))
+        d.rectangle((265, 655, 475, 900), fill=(153, 105, 65))
+        d.polygon([(245, 665), (365, 535), (495, 665)], fill=(105, 54, 48))
+        d.rectangle((340, 760, 400, 900), fill=(75, 48, 35))
+    else:
+        for tx in (65, 570):
+            d.rectangle((tx+48, 640, tx+90, 900), fill=(105, 72, 43))
+            d.rectangle((tx, 555, tx+180, 705), fill=(45, 125, 58))
+            d.rectangle((tx+28, 500, tx+150, 650), fill=(54, 145, 67))
+    # Main block character: square head, torso, arms and legs
+    cx = 355 + (index % 3 - 1) * 48
+    d.rectangle((cx-74, 700, cx+74, 850), fill=(38, 105, 185))
+    d.rectangle((cx-58, 590, cx+58, 710), fill=(190, 137, 92))
+    d.rectangle((cx-58, 590, cx+58, 620), fill=(92, 58, 35))
+    d.rectangle((cx-35, 640, cx-18, 657), fill=(25, 35, 45))
+    d.rectangle((cx+18, 640, cx+35, 657), fill=(25, 35, 45))
+    d.rectangle((cx-110, 720, cx-74, 825), fill=(190, 137, 92))
+    d.rectangle((cx+74, 720, cx+110, 825), fill=(190, 137, 92))
+    d.rectangle((cx-70, 850, cx-8, 1010), fill=(45, 55, 105))
+    d.rectangle((cx+8, 850, cx+70, 1010), fill=(45, 55, 105))
+    # Scene-specific block object / creature
+    if any(word in topic for word in ("creeper", "zombie", "monster", "melawan", "diserang")):
+        ex = 525
+        d.rectangle((ex-48, 720, ex+48, 900), fill=(55, 155, 75))
+        d.rectangle((ex-42, 665, ex+42, 755), fill=(65, 175, 85))
+        d.rectangle((ex-25, 695, ex-10, 710), fill=(15, 25, 15))
+        d.rectangle((ex+10, 695, ex+25, 710), fill=(15, 25, 15))
+        d.rectangle((ex-15, 720, ex+15, 760), fill=(20, 35, 20))
+    else:
+        # Pickaxe / sword as a chunky diagonal tool
+        d.rectangle((cx+100, 670, cx+122, 855), fill=(105, 72, 43))
+        d.rectangle((cx+82, 660, cx+155, 682), fill=(170, 185, 195))
+        d.rectangle((cx+82, 638, cx+104, 680), fill=(170, 185, 195))
+    # Foreground pixel blocks add depth
+    for bx, by, color in [(20, 1060, (63, 115, 57)), (600, 1100, (63, 115, 57)), (500, 980, (112, 77, 48))]:
+        d.rectangle((bx, by, bx+90, by+90), fill=color)
+        d.rectangle((bx, by, bx+90, by+20), fill=(100, 170, 75))
+    # Title-like small scene label
+    label = f"PETUALANGAN MINECRAFT  •  ADEGAN {index}"
+    font = get_font(25, True)
+    d.rounded_rectangle((28, 40, 690, 100), radius=14, fill=(0, 0, 0))
+    d.text((48, 55), label, font=font, fill=(255, 255, 255))
+    img.save(path, quality=92)
+
+
+def render_minecraft_video(project, music_bytes=None, voice="id-ID-ArdiNeural"):
+    """Render each storyboard scene into a moving voxel illustration, narration and subtitles."""
     with tempfile.TemporaryDirectory(prefix="minecraft-autopilot-") as tmp:
         work = Path(tmp)
-        gameplay = work / "gameplay.mp4"
-        gameplay.write_bytes(gameplay_bytes)
         music = None
         if music_bytes:
             music = work / "music.mp3"
             music.write_bytes(music_bytes)
 
         segments = []
-        scenes = project["storyboard"]
-        for index, scene in enumerate(scenes, start=1):
+        for index, scene in enumerate(project["storyboard"], start=1):
             narration = scene["narasi"].strip()
             if not narration:
                 continue
             voice_path = work / f"voice_{index:02d}.mp3"
+            scene_path = work / f"scene_{index:02d}.png"
             caption_path = work / f"caption_{index:02d}.png"
             output_path = work / f"segment_{index:02d}.mp4"
             asyncio.run(make_voice(narration, voice_path, voice))
+            make_block_scene(scene, index, scene_path, project.get("tone", "Seru dan energik"))
             make_caption_png(narration, caption_path)
 
+            video_filter = (
+                "[0:v]scale=900:1600:force_original_aspect_ratio=increase,"
+                "crop=900:1600,zoompan=z='min(zoom+0.0007,1.08)':"
+                "x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+                "d=1:s=720x1280:fps=24,setsar=1[base];"
+                "[base][2:v]overlay=0:0[v]"
+            )
             if music:
                 args = [
-                    "-stream_loop", "-1", "-i", str(gameplay),
+                    "-loop", "1", "-framerate", "24", "-i", str(scene_path),
                     "-i", str(voice_path),
                     "-stream_loop", "-1", "-i", str(music),
-                    "-loop", "1", "-i", str(caption_path),
+                    "-loop", "1", "-framerate", "24", "-i", str(caption_path),
                     "-filter_complex",
-                    "[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=24,setsar=1[base];"
+                    "[0:v]scale=900:1600:force_original_aspect_ratio=increase,crop=900:1600,"
+                    "zoompan=z='min(zoom+0.0007,1.08)':x='iw/2-(iw/zoom/2)':"
+                    "y='ih/2-(ih/zoom/2)':d=1:s=720x1280:fps=24,setsar=1[base];"
                     "[base][3:v]overlay=0:0[v];"
-                    "[1:a]volume=1.0[voice];[2:a]volume=0.16[music];"
+                    "[1:a]volume=1.0[voice];[2:a]volume=0.14[music];"
                     "[voice][music]amix=inputs=2:duration=first:dropout_transition=2[a]",
                     "-map", "[v]", "-map", "[a]",
                     "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
@@ -388,12 +478,10 @@ def render_minecraft_video(project, gameplay_bytes, music_bytes=None, voice="id-
                 ]
             else:
                 args = [
-                    "-stream_loop", "-1", "-i", str(gameplay),
+                    "-loop", "1", "-framerate", "24", "-i", str(scene_path),
                     "-i", str(voice_path),
-                    "-loop", "1", "-i", str(caption_path),
-                    "-filter_complex",
-                    "[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=24,setsar=1[base];"
-                    "[base][2:v]overlay=0:0[v]",
+                    "-loop", "1", "-framerate", "24", "-i", str(caption_path),
+                    "-filter_complex", video_filter,
                     "-map", "[v]", "-map", "1:a",
                     "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
                     "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart",
@@ -416,6 +504,7 @@ def render_minecraft_video(project, gameplay_bytes, music_bytes=None, voice="id-
         ])
         return final_path.read_bytes()
 
+
 # ============================================================
 # ANTARMUKA MINECRAFT
 # ============================================================
@@ -431,7 +520,7 @@ with st.sidebar:
     style = st.selectbox("Gaya video", STYLES)
     tone = st.selectbox("Gaya narasi", ["Seru dan energik", "Lucu dan santai", "Misterius dan menegangkan", "Petualangan epik"])
     voice = st.selectbox("Suara narator", ["id-ID-ArdiNeural", "id-ID-GadisNeural"])
-    st.caption("Gunakan rekaman gameplay milik sendiri atau yang Anda punya izin untuk digunakan.")
+    st.caption("Video dibuat otomatis dari ilustrasi voxel Minecraft, tanpa perlu rekaman gameplay.")
 
 tab1, tab2, tab3, tab4 = st.tabs([
     "🧠 Buat Cerita", "📝 Cerita & Persetujuan", "🎬 Render Video", "📘 Panduan"
@@ -484,7 +573,8 @@ with tab2:
                     st.rerun()
 
 with tab3:
-    st.subheader("Render gameplay menjadi video Minecraft")
+    st.subheader("Render video Minecraft otomatis")
+    st.caption("Tidak perlu rekaman gameplay. Setiap adegan dibuat dari ilustrasi voxel otomatis dengan gerakan kamera, narasi, dan subtitle.")
     if not st.session_state.mc_projects:
         st.info("Buat cerita terlebih dahulu.")
     else:
@@ -494,30 +584,22 @@ with tab3:
         if not project["approved"]:
             st.warning("Setujui cerita terlebih dahulu pada tab Cerita & Persetujuan.")
         else:
-            st.caption("Unggah rekaman gameplay Minecraft. Satu rekaman dapat dipakai untuk seluruh adegan.")
-            gameplay = st.file_uploader("Rekaman gameplay MP4", type=["mp4", "mov", "mkv"], key=f"mc_gameplay_{selected}")
             music = st.file_uploader("Musik latar MP3 (opsional)", type=["mp3"], key=f"mc_music_{selected}")
-            if gameplay:
-                st.video(gameplay)
-            if st.button("🎬 Render video Minecraft", type="primary", use_container_width=True):
-                if not gameplay:
-                    st.warning("Unggah rekaman gameplay terlebih dahulu.")
-                else:
-                    try:
-                        with st.spinner("Membuat narasi, subtitle, dan MP4 vertikal..."):
-                            video_bytes = render_minecraft_video(
-                                project, gameplay.getvalue(),
-                                music.getvalue() if music else None, voice
-                            )
-                        st.video(video_bytes)
-                        st.download_button(
-                            "⬇️ Unduh video MP4", video_bytes,
-                            file_name="minecraft-autopilot.mp4",
-                            mime="video/mp4", use_container_width=True
+            if st.button("🎬 Buat video Minecraft otomatis", type="primary", use_container_width=True):
+                try:
+                    with st.spinner("Membuat ilustrasi tiap adegan, narasi, subtitle, dan MP4 vertikal..."):
+                        video_bytes = render_minecraft_video(
+                            project, music.getvalue() if music else None, voice
                         )
-                        st.success("Video selesai. Tonton dan periksa sebelum upload.")
-                    except Exception as exc:
-                        st.error("Render Minecraft gagal: " + str(exc))
+                    st.video(video_bytes)
+                    st.download_button(
+                        "⬇️ Unduh video MP4", video_bytes,
+                        file_name="minecraft-autopilot.mp4",
+                        mime="video/mp4", use_container_width=True
+                    )
+                    st.success("Video selesai. Periksa hasilnya sebelum upload ke YouTube.")
+                except Exception as exc:
+                    st.error("Render Minecraft gagal: " + str(exc))
 
 with tab4:
     st.subheader("Panduan produksi Minecraft")
@@ -525,12 +607,12 @@ with tab4:
 1. Pilih tema petualangan dan buat cerita dengan AI.
 2. Periksa judul, deskripsi, hook, visual, serta narasi setiap adegan.
 3. Setujui cerita setelah semua adegan benar.
-4. Rekam gameplay Minecraft di Android atau PC, lalu unggah file MP4 di tab Render Video.
+4. Setujui cerita setelah semua adegan benar.
 5. Opsional: unggah musik latar yang Anda punya hak untuk gunakan.
-6. Render membuat video vertikal 9:16, narasi Indonesia, subtitle, dan audio gabungan.
-7. Unduh MP4 atau lanjutkan ke bagian Upload YouTube.
+6. Tekan Buat video Minecraft otomatis. Aplikasi membuat ilustrasi voxel berbeda untuk setiap adegan, lalu memberi gerakan kamera, narasi Indonesia, dan subtitle.
+7. Tonton hasilnya, unduh MP4, lalu unggah atau jadwalkan ke YouTube.
 
-**Catatan:** renderer menggunakan rekaman gameplay yang Anda unggah. Ia tidak memainkan Minecraft atau merekam gameplay secara otomatis. Jika rekaman terlalu pendek, bagian videonya dapat berulang. Durasi akhir mengikuti panjang narasi TTS tiap adegan.
+**Catatan:** visual dibuat otomatis dengan ilustrasi blok Minecraft bergaya voxel dan animasi kamera sederhana. Ini bukan rekaman gameplay asli atau animasi 3D penuh. Renderer tidak membutuhkan rekaman video dari pengguna.
 """)
 
 st.divider()
